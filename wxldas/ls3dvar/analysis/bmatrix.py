@@ -1,25 +1,87 @@
-# ls3dvar/analysis/bmatrix.py
+# ls3dvar/analysis/bmatrix.py  (extracted from mantari/ls3dvar/latent_bmatrix.py)
 """
 Background-error structures for LS-3DVar control vectors.
 
-HybridControlRuntime: Gaussian-correlated state-space blocks (one flat control vector)
+control_vector: blocks   state-space blocks only (latent state stays at z_b)
+control_vector: pca      structured latent B, optionally plus state-space blocks (hybrid)
 
-    v = [ v_1 (1, H, W, 1) | v_2 ... ]
+Structured latent B (LatentBMatrix):
 
-    x(v)  = x_b + sum_i e_{c_i} * sigma_i * G_{L_i}(v_i)
+    dz = sigma_b * B_z^(1/2) v_z,      B_z^(1/2) v = G_L( v @ (Lambda^(1/2) E) )
+
+    v_z     (1, ny, nx, k)   control, Jb = 1/2 |v|^2
+    E       (k, C)           leading channel EOFs of the background latent (C = 256)
+    Lambda  (k,)             their variances
+    G_L                      Gaussian horizontal smoother, std = L latent cells,
+                             normalized so sum(kernel^2) = 1 (white noise keeps
+                             unit variance)  -> spreads increments spatially
+
+E / Lambda come from an SVD of the background latent itself (ny*nx grid points as
+samples x C channels, centred per channel, not standardized), recomputed every
+cycle, the same construction as mantari/pca.py LatentPCA. Optionally a fixed basis
+is saved / loaded (eof_file), e.g. one computed from NMC or lagged differences.
+
+Hybrid (HybridControlRuntime, one flat control vector):
+
+    v = [ v_z (1, ny, nx, k) | v_1 (1, H, W, 1) | v_2 ... ]
+
+    z     = z_b + sigma_b * B_z^(1/2) v_z
+    x(v)  = x_b + [D(z) - D(z_b)] + sum_i e_{c_i} * sigma_i * G_{L_i}(v_i)
     Jb    = 1/2 |v|^2
 
 blocks: list of (channel_index, sigma_normalized, corr_length_cells, name[, mask]).
-Each block is a variance-preserving Gaussian-correlated field on the model grid added to one
-channel (e.g. PRES, T2M, D2M, U10, V10, REFC). Optional mask (H, W) in [0, 1] multiplies the
-block's standard deviation (e.g. land fraction).
+Each block is a variance-preserving Gaussian-correlated field on the model grid added
+to one channel (e.g. PRES, T2M, D2M, U10, V10, REFC). Optional mask (H, W) in [0, 1]
+multiplies the block's standard deviation (e.g. land fraction). bmat=None -> blocks only.
 """
 from __future__ import annotations
+
+import os
+from pathlib import Path
 
 import numpy as np
 import tensorflow as tf
 
 
+# ----------------------------------------------------------------------------
+# channel EOFs
+# ----------------------------------------------------------------------------
+def channel_eofs(latent_b, nmodes):
+    """EOFs across channels of one latent state: grid points are the samples.
+    Returns E (k, C) float32, Lambda (k,) float32, fraction of variance kept."""
+    X = np.asarray(latent_b, np.float64)[0].reshape(-1, latent_b.shape[-1])
+    Xc = X - X.mean(axis=0, keepdims=True)
+    _, s, vt = np.linalg.svd(Xc, full_matrices=False)
+    lam = s ** 2 / (X.shape[0] - 1)
+    nmodes = min(int(nmodes), vt.shape[0])
+    frac = lam[:nmodes].sum() / lam.sum()
+    return vt[:nmodes].astype(np.float32), lam[:nmodes].astype(np.float32), float(frac)
+
+
+def save_eofs(path, E, lam, frac, **meta):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, E=np.asarray(E, np.float32), lam=np.asarray(lam, np.float32),
+             var_frac=np.float64(frac), **{k: np.asarray(v) for k, v in meta.items()})
+    return path
+
+
+def load_eofs(path, nmodes, n_channels):
+    z = np.load(path, allow_pickle=False)
+    E, lam = np.asarray(z["E"], np.float32), np.asarray(z["lam"], np.float32)
+    if E.shape[1] != n_channels:
+        raise ValueError(f"{path}: EOFs have {E.shape[1]} channels, latent has {n_channels}")
+    if E.shape[0] < nmodes:
+        raise ValueError(f"{path}: {E.shape[0]} modes stored, nmodes={nmodes} requested")
+    frac = float(z["var_frac"]) if "var_frac" in z.files else float("nan")
+    if E.shape[0] > nmodes and np.isfinite(frac):
+        frac = frac * lam[:nmodes].sum() / lam.sum()
+    return E[:nmodes], lam[:nmodes], frac
+
+
+# ----------------------------------------------------------------------------
+# Gaussian horizontal correlation
+# ----------------------------------------------------------------------------
 def gaussian_kernel_1d(L):
     if L <= 0:
         return np.ones(1, np.float32)
@@ -46,15 +108,82 @@ def gaussian_smooth(v, k1):
     return tf.transpose(f, [3, 1, 2, 0])
 
 
+# ----------------------------------------------------------------------------
+# structured latent B
+# ----------------------------------------------------------------------------
+class LatentBMatrix:
+    """
+    latent_b: (1, ny, nx, C) background latent.
+    eof_file: optional .npz (E, lam[, var_frac]) to use instead of this cycle's EOFs.
+    eof_save: optional path: write this cycle's EOFs there (ignored with eof_file).
+    Environment fallbacks: LS3DVAR_EOF_FILE, LS3DVAR_EOF_SAVE.
+    """
+
+    def __init__(self, latent_b, nmodes=65, corr_length=2.0, eof_file=None, eof_save=None):
+        self.shape = tuple(latent_b.shape)                 # (1, ny, nx, C)
+        self.nmodes = int(nmodes)
+        self.corr_length = float(corr_length)
+        eof_file = eof_file or os.environ.get("LS3DVAR_EOF_FILE") or None
+        eof_save = eof_save or os.environ.get("LS3DVAR_EOF_SAVE") or None
+        if eof_file:
+            E, lam, self.var_frac = load_eofs(eof_file, self.nmodes, self.shape[-1])
+            self.source = f"file {eof_file}"
+        else:
+            E, lam, self.var_frac = channel_eofs(latent_b, self.nmodes)
+            self.source = "background latent (this cycle)"
+            if eof_save:
+                save_eofs(eof_save, E, lam, self.var_frac)
+                self.source += f", saved to {eof_save}"
+        self.nmodes = E.shape[0]
+        self.E, self.lam = E, lam
+        self.W = tf.constant(np.sqrt(lam)[:, None] * E)   # (k, C)
+        self.k1 = gaussian_kernel_1d(self.corr_length)
+
+    @property
+    def control_shape(self):
+        return (1, self.shape[1], self.shape[2], self.nmodes)
+
+    def smooth(self, v):
+        """Separable Gaussian on each mode field. v: (1, ny, nx, k)"""
+        return gaussian_smooth(v, self.k1)
+
+    def sqrt_apply(self, v):
+        """B^(1/2) v -> latent increment (1, ny, nx, C)"""
+        return tf.einsum("byxk,kc->byxc", self.smooth(v), self.W)
+
+    def summary(self):
+        ny, nx = self.shape[1:3]
+        return (f"nmodes={self.nmodes} of C={self.shape[-1]} (variance kept {100 * self.var_frac:.1f}%)  "
+                f"L={self.corr_length:g} latent cells (~{8 * self.corr_length:g} model cells)  "
+                f"control size={ny * nx * self.nmodes:,}  EOFs: {self.source}")
+
+
+class ControlSpaceRuntime:
+    """v -> z = z_b + sigma_b * B^(1/2) v -> x(z). Drop-in for the solver (latent only)."""
+
+    def __init__(self, base_runtime, bmat, latent_b, sigma_b):
+        self.base = base_runtime
+        self.bmat = bmat
+        self.latent_b = tf.convert_to_tensor(latent_b, tf.float32)
+        self.sigma_b = float(sigma_b)
+
+    def to_latent(self, v):
+        v = tf.convert_to_tensor(v, tf.float32)
+        return self.latent_b + self.sigma_b * self.bmat.sqrt_apply(v)
+
+    def forecast_only(self, v, state):
+        return self.base.analysis_state(self.to_latent(v), state)
+
+    analysis_state = forecast_only
+
+
 class HybridControlRuntime:
-    """state-space block control; the latent state stays at the background (bmat must be None)"""
+    """Latent (structured B) + state-space blocks in one flat control vector; see module doc."""
 
     def __init__(self, base_runtime, bmat, latent_b, sigma_b, blocks,
                  grid_shape, n_channels):
-        if bmat is not None:
-            raise ValueError("this release has no latent B: use --control blocks")
         self.base = base_runtime
-        self.bmat = None
+        self.bmat = bmat
         self.latent_b = tf.convert_to_tensor(latent_b, tf.float32)
         self.sigma_b = float(sigma_b)
         self.H, self.W = int(grid_shape[0]), int(grid_shape[1])
@@ -69,9 +198,9 @@ class HybridControlRuntime:
             self.blocks.append(dict(ch=ch, sigma=amp, k1=gaussian_kernel_1d(float(L)),
                                     e=tf.constant(e), L=float(L), name=name,
                                     masked=mask is not None))
-        self.n_z = 0
+        self.n_z = int(np.prod(bmat.control_shape)) if bmat is not None else 0
         self.n_blk = self.H * self.W
-        self.size = self.n_blk * len(self.blocks)
+        self.size = self.n_z + self.n_blk * len(self.blocks)
 
     @property
     def control_shape(self):
@@ -79,11 +208,18 @@ class HybridControlRuntime:
 
     def _parts(self, v):
         v = tf.reshape(tf.convert_to_tensor(v, tf.float32), [-1])
-        return None, [tf.reshape(v[i * self.n_blk:(i + 1) * self.n_blk], (1, self.H, self.W, 1))
-                      for i in range(len(self.blocks))]
+        v_z = tf.reshape(v[:self.n_z], self.bmat.control_shape) if self.n_z else None
+        fields = []
+        for i in range(len(self.blocks)):
+            a = self.n_z + i * self.n_blk
+            fields.append(tf.reshape(v[a:a + self.n_blk], (1, self.H, self.W, 1)))
+        return v_z, fields
 
     def to_latent(self, v):
-        return self.latent_b
+        v_z, _ = self._parts(v)
+        if v_z is None:
+            return self.latent_b
+        return self.latent_b + self.sigma_b * self.bmat.sqrt_apply(v_z)
 
     def block_increment(self, v):
         """sum of direct channel increments, normalized units (1, H, W, C)"""
@@ -94,7 +230,7 @@ class HybridControlRuntime:
         return inc
 
     def forecast_only(self, v, state):
-        x = self.base.analysis_state(self.latent_b, state)
+        x = self.base.analysis_state(self.to_latent(v), state)
         return x + self.block_increment(v) if self.blocks else x
 
     analysis_state = forecast_only

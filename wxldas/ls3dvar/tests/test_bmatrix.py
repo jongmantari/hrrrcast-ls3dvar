@@ -1,0 +1,148 @@
+"""
+Unit tests for ls3dvar/analysis/bmatrix.py (no model weights, CPU is fine):
+    python -m ls3dvar.tests.test_bmatrix        or        pytest ls3dvar/tests/test_bmatrix.py
+"""
+from __future__ import annotations
+
+import os
+import tempfile
+
+import numpy as np
+import tensorflow as tf
+
+from ls3dvar.analysis.bmatrix import (
+    ControlSpaceRuntime, HybridControlRuntime, LatentBMatrix, channel_eofs,
+    gaussian_kernel_1d, gaussian_smooth, load_eofs, save_eofs,
+)
+
+NY, NX, C = 12, 10, 16          # latent grid (real: ~33 x 30 x 256)
+H, W = 8 * NY, 8 * NX           # model grid
+NCH = 5                         # model channels
+
+
+def _latent(seed=0):
+    rng = np.random.default_rng(seed)
+    mix = rng.normal(size=(4, C))                         # 4 dominant cross-channel modes
+    z = rng.normal(size=(NY * NX, 4)) @ mix + 0.1 * rng.normal(size=(NY * NX, C))
+    return z.reshape(1, NY, NX, C).astype(np.float32)
+
+
+class FakeRuntime:
+    """x(z) = x_b + linear 'decode' of (z - z_b): stands in for AnalysisStateRuntimeTF"""
+
+    def __init__(self, latent_b):
+        self.zb = tf.constant(latent_b)
+        self.P = tf.constant(np.random.default_rng(1).normal(size=(C, NCH)).astype(np.float32))
+
+    def analysis_state(self, z, state):
+        dz = tf.einsum("byxc,ck->byxk", z - self.zb, self.P)
+        return tf.image.resize(dz, (H, W), method="nearest")
+
+
+def test_channel_eofs():
+    zb = _latent()
+    E, lam, frac = channel_eofs(zb, 6)
+    assert E.shape == (6, C) and lam.shape == (6,)
+    np.testing.assert_allclose(E @ E.T, np.eye(6), atol=1e-5)
+    assert np.all(np.diff(lam) <= 1e-6) and 0.9 < frac <= 1.0      # 4 dominant modes
+    _, _, frac_all = channel_eofs(zb, C)
+    assert abs(frac_all - 1.0) < 1e-6
+    E2, _, _ = channel_eofs(zb, 10 * C)                             # nmodes capped at C
+    assert E2.shape[0] == C
+
+
+def test_smoother_preserves_variance():
+    k = gaussian_kernel_1d(2.0)
+    assert abs(np.sum(k ** 2) - 1.0) < 1e-6
+    v = tf.constant(np.random.default_rng(2).normal(size=(1, 200, 200, 1)).astype(np.float32))
+    s = gaussian_smooth(v, k).numpy()[0, 20:-20, 20:-20, 0]
+    assert abs(s.var() - 1.0) < 0.15
+    assert gaussian_smooth(v, gaussian_kernel_1d(0)) is v
+
+
+def test_latent_bmatrix_and_eof_file():
+    zb = _latent()
+    b = LatentBMatrix(zb, nmodes=6, corr_length=1.0)
+    assert b.control_shape == (1, NY, NX, 6)
+    v = np.random.default_rng(3).normal(size=b.control_shape).astype(np.float32)
+    dz = b.sqrt_apply(tf.constant(v)).numpy()
+    assert dz.shape == zb.shape
+    np.testing.assert_allclose(b.sqrt_apply(tf.constant(2 * v)).numpy(), 2 * dz, rtol=1e-5, atol=1e-5)
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "eofs.npz")
+        b_save = LatentBMatrix(zb, nmodes=6, corr_length=1.0, eof_save=f)
+        assert os.path.exists(f) and "saved" in b_save.source
+        b2 = LatentBMatrix(_latent(seed=9), nmodes=4, corr_length=1.0, eof_file=f)  # other z_b, file wins
+        assert b2.nmodes == 4 and "file" in b2.source
+        np.testing.assert_allclose(b2.W.numpy(), b.W.numpy()[:4], rtol=1e-6)
+        os.environ["LS3DVAR_EOF_FILE"] = f
+        try:
+            assert "file" in LatentBMatrix(zb, nmodes=6).source
+        finally:
+            del os.environ["LS3DVAR_EOF_FILE"]
+        E, lam, _ = load_eofs(f, 6, C)
+        save_eofs(os.path.join(d, "x.npz"), E, lam, 0.5)
+        try:
+            load_eofs(f, 6, C + 1)
+            raise AssertionError("channel mismatch not caught")
+        except ValueError:
+            pass
+
+
+def test_control_space_runtime():
+    zb = _latent()
+    b = LatentBMatrix(zb, nmodes=6, corr_length=1.0)
+    cs = ControlSpaceRuntime(FakeRuntime(zb), b, zb, sigma_b=2.0)
+    x0 = cs.analysis_state(tf.zeros(b.control_shape), None).numpy()
+    assert np.abs(x0).max() == 0.0                     # v = 0 -> background
+
+
+def _blocks():
+    land = np.zeros((H, W), np.float32)
+    land[:, : W // 2] = 1.0
+    return [(1, 0.5, 3.0, "T2M@land", land), (3, 0.2, 2.0, "PRES")]
+
+
+def test_hybrid_split_and_gradient():
+    zb = _latent()
+    b = LatentBMatrix(zb, nmodes=6, corr_length=1.0)
+    hy = HybridControlRuntime(FakeRuntime(zb), b, zb, 3.0, _blocks(), (H, W), NCH)
+    n_z = NY * NX * 6
+    assert hy.n_z == n_z and hy.control_shape == (n_z + 2 * H * W,)
+    rng = np.random.default_rng(4)
+
+    v = np.zeros(hy.control_shape, np.float32)
+    assert np.abs(hy.analysis_state(v, None).numpy()).max() == 0.0
+
+    v_blk = v.copy()
+    v_blk[n_z:] = rng.normal(size=2 * H * W)           # blocks only: latent untouched
+    x = hy.analysis_state(v_blk, None).numpy()
+    np.testing.assert_array_equal(hy.to_latent(v_blk).numpy(), zb)
+    assert np.abs(x[..., [0, 2, 4]]).max() == 0.0      # only channels 1 and 3 move
+    assert np.abs(x[0, :, W // 2 + 10:, 1]).max() == 0.0   # land mask (beyond smoothing reach)
+
+    v_z = v.copy()
+    v_z[:n_z] = rng.normal(size=n_z)                   # latent only: all channels can move
+    x = hy.analysis_state(v_z, None).numpy()
+    assert np.all(np.abs(x).reshape(-1, NCH).max(axis=0) > 0)
+
+    vt = tf.Variable(rng.normal(size=hy.control_shape).astype(np.float32))
+    with tf.GradientTape() as tape:
+        J = 0.5 * tf.reduce_sum(vt ** 2) + 0.5 * tf.reduce_sum(hy.analysis_state(vt, None) ** 2)
+    g = tape.gradient(J, vt).numpy()
+    assert np.all(np.isfinite(g)) and np.abs(g[:n_z]).max() > 0 and np.abs(g[n_z:]).max() > 0
+
+
+def test_blocks_only_unchanged():
+    zb = _latent()
+    hy = HybridControlRuntime(FakeRuntime(zb), None, zb, 0.0, _blocks(), (H, W), NCH)
+    assert hy.n_z == 0 and hy.control_shape == (2 * H * W,)
+    v = np.random.default_rng(5).normal(size=hy.control_shape).astype(np.float32)
+    np.testing.assert_array_equal(hy.to_latent(v).numpy(), zb)
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print("ok", name)

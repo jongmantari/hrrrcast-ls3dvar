@@ -48,6 +48,24 @@ The command-line options, the config keys, `$MANTARI_CONFIG`, the default config
 (`mantari/config/test.yaml`: only the YAML file is read) and the output file
 names are all the same as the old driver's.
 
+## Control vectors (`ls3dvar.control_vector`)
+
+| value | control | B |
+|---|---|---|
+| `blocks` | state-space blocks only (`ls3dvar.blocks`); latent stays at z_b | sigma_m G_Lm per surface field, constant in space, optional land mask |
+| `pca` | structured latent B; with `blocks:` it is the hybrid (one J, one L-BFGS) | latent: B_z^1/2 = sigma_b E Lambda^1/2 G_L, E = `nmodes` channel EOFs of z_b (C = 256 latent channels), G_L Gaussian of `corr_length` latent cells (1 cell = 8 model cells) |
+| `latent` | diagonal B on every latent value | sigma_b I |
+
+`pca` keys: `nmodes` (65), `corr_length` (latent cells; a list sweeps), `sigma_b`,
+`eof_file` (fixed EOF basis npz with `E`, `lam`; default: recompute from this cycle's z_b),
+`eof_save` (write this cycle's EOFs). The environment variables `LS3DVAR_EOF_FILE` and
+`LS3DVAR_EOF_SAVE` do the same. The solver output folder is `pca_L<L>_sb<sigma_b>_<blocks>`.
+
+The EOFs are computed from one background state, with grid points as samples, so Lambda is
+state variance, not error variance; sigma_b and the block sigmas are set by hand. Treat the
+hybrid as experimental until sigma_b vs block sigma has been calibrated (e.g. Desroziers on
+`obs_diag`).
+
 ## Where things came from
 
 | ls3dvar | was |
@@ -73,7 +91,7 @@ names are all the same as the old driver's.
 | `hrrrcast/channels.py` | `mantari/ls3dvar/channels.py` |
 | **analysis/** core | |
 | `analysis/state_map.py` | `mantari/ls3dvar/analysis_state_runtime_tf.py` |
-| `analysis/bmatrix.py` | `mantari/ls3dvar` (state blocks only) |
+| `analysis/bmatrix.py` | `mantari/ls3dvar/latent_bmatrix.py` (structured latent B, state blocks, hybrid) |
 | `analysis/solver.py` | `mantari/ls3dvar/solver_multi.py` |
 | `analysis/diagnostics.py` | `mantari/ls3dvar/diagnostics.py` (+ fix) |
 | **obs/** observations | |

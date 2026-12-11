@@ -35,6 +35,15 @@ PRES block is the only control (latent untouched):
     --control blocks --block T2M:1.0:40 --block D2M:1.5:40 --block PRES:40:10
     --block T2M:0.8:40:land    (amplitude x land fraction from hrrr npz LAND_raw)
 
+--control pca uses the structured latent B (analysis/bmatrix.py LatentBMatrix):
+channel EOFs of the background latent x Gaussian horizontal correlation of length L
+[latent cells]. With --block it is the hybrid (latent + state-space blocks, one J):
+    --control pca --nmodes 65 --corr-length 1 2 4 --sigma-b 1 3 10      (latent only, sweep)
+    --control pca --corr-length 1 --sigma-b 10 --block T2M:0.4:10:land ...   (hybrid)
+    --eof-file eofs.npz   fixed EOF basis instead of this cycle's   (env LS3DVAR_EOF_FILE)
+    --eof-save eofs.npz   write this cycle's EOFs                   (env LS3DVAR_EOF_SAVE)
+    (amplitude x land fraction from hrrr npz LAND_raw)
+
 Observations: T2M, D2M, station pressure and 10-m wind (windEastwardAt10M /
 windNorthwardAt10M, earth-relative). Wind operator: model U10/V10 channels
 (names from the npz, stats from channel_stats / normalize_stats_nc), rotated
@@ -97,7 +106,7 @@ from ls3dvar.hrrrcast.channels import (  # noqa: E402
     channel_names, resolve_name, ChannelStats, grid_rotation, unit_of,
 )
 from ls3dvar.analysis.bmatrix import (  # noqa: E402
-    HybridControlRuntime,
+    LatentBMatrix, ControlSpaceRuntime, HybridControlRuntime,
 )
 from ls3dvar.obs.operators import (  # noqa: E402
     PRES_CHANNEL, PRES_STD, PRES_MEAN, T2M_CHANNEL, T2M_STD, D2M_CHANNEL, D2M_STD,
@@ -159,6 +168,7 @@ CONFIG_ARGS = {
     "holdout": "holdout", "holdout_stations": "holdout_stations", "fold": "fold", "seed": "seed",
     "ps_sigma": "ps_sigma", "ps_corr_length": "ps_corr_length", "near_radius": "near_radius",
     "stop_rel_dj": "stop_rel", "stop_window": "stop_window", "stop_reduction": "stop_reduction",
+    "eof_file": "eof_file", "eof_save": "eof_save",
 }
 LIST_ARGS = {"corr_length", "sigma_b", "ps_corr_length"}
 
@@ -268,10 +278,15 @@ def main():
     ap.add_argument("--stop-reduction", type=float, default=None,
                     help="stop once J <= (1 - this) x J at the first guess, e.g. 0.9; the "
                          "remaining outer loops are skipped (default off; ls3dvar.stop_reduction)")
-    ap.add_argument("--control", choices=["latent", "ps", "blocks"], default="latent",
-                    help="latent: diagonal B on all latent values; blocks: Gaussian state blocks")
-    ap.add_argument("--nmodes", type=int, default=0, help=argparse.SUPPRESS)        # unused
-    ap.add_argument("--corr-length", type=float, nargs="+", default=[2.0], help=argparse.SUPPRESS)
+    ap.add_argument("--control", choices=["latent", "pca", "ps", "blocks"], default="latent",
+                    help="latent: diagonal B on all latent values; pca: structured latent B "
+                         "(+ --block = hybrid); blocks: Gaussian state blocks only")
+    ap.add_argument("--nmodes", type=int, default=65, help="channel EOFs kept (pca)")
+    ap.add_argument("--corr-length", type=float, nargs="+", default=[2.0],
+                    help="horizontal correlation length(s), latent cells (pca)")
+    ap.add_argument("--eof-file", default=None,
+                    help="pca: load a fixed EOF basis (npz E, lam) instead of this cycle's")
+    ap.add_argument("--eof-save", default=None, help="pca: save this cycle's EOFs to this npz")
     ap.add_argument("--ps-sigma", type=float, default=0.0,
                     help="PRES background error std [Pa] for the hybrid PRES block (0 = off)")
     ap.add_argument("--config", default=None,
@@ -561,9 +576,7 @@ def main():
     # ------------------------------------------------------------------
     sweep = []
     sigmas = args.sigma_b or [cfg["ls3dvar"]["sigma_b"]]
-    lengths = [None]
-    if args.control == "pca":
-        raise SystemExit("control_vector pca is not available in this release: use blocks")
+    lengths = args.corr_length if args.control == "pca" else [None]
     if args.control == "ps":                     # backward compatible alias
         args.control = "blocks"
     class _BlockStd(dict):
@@ -598,7 +611,7 @@ def main():
     if args.control == "blocks" and not ps_on:
         raise SystemExit("--control blocks needs at least one --block (or --ps-sigma)")
     if args.control == "latent" and ps_on:
-        raise SystemExit("--block / --ps-sigma need --control blocks")
+        raise SystemExit("--block / --ps-sigma need --control pca or blocks")
     ps_lengths = args.ps_corr_length if args.ps_sigma > 0 else [None]
     if args.control == "blocks":
         sigmas = [0.0]
@@ -710,6 +723,13 @@ def main():
 
     for L, sigma_b, Lps in combos:
         bmat = None
+        if args.control == "pca":
+            if L not in bmats:
+                bmats[L] = LatentBMatrix(latent_b.numpy(), args.nmodes, L,
+                                         eof_file=args.eof_file, eof_save=args.eof_save)
+                banner(f"STRUCTURED B: {bmats[L].summary()}  (~{8 * L * dx_km:.0f} km)")
+            bmat = bmats[L]
+
         if ps_on:
             blocks = [(BLOCK_STD[n][0], sg / BLOCK_STD[n][1], Lb, n + ("@land" if mk else ""))
                       + ((land,) if mk else ()) for n, sg, Lb, mk in block_specs]
@@ -721,11 +741,15 @@ def main():
             std_of = lambda n: BLOCK_STD[n.split("@")[0]][1]
             btag = "_".join(f"{n.replace('@', '-')}{sg * std_of(n):g}L{Lb:g}"
                             for _, sg, Lb, n, *_ in blocks)
-            tag = btag
+            tag = (f"pca_L{L:g}_sb{sigma_b:g}_" if bmat is not None else "") + btag
             print(f"\nHYBRID: latent block={cs.n_z:,}  state blocks={len(blocks)} x {cs.n_blk:,}")
             for _, sg, Lb, n, *_ in blocks:
                 print(f"  {n:10s} sigma={sg * std_of(n):g} {unit_of(resolve_name(names, n.split('@')[0]))}  "
                       f"L={Lb:g} cells (~{Lb * dx_km:.0f} km)")
+        elif args.control == "pca":
+            cs = ControlSpaceRuntime(runtime, bmat, latent_b, sigma_b)
+            ctrl_b = tf.zeros(bmat.control_shape, tf.float32)
+            tag = f"pca_L{L:g}_sb{sigma_b:g}"
         else:
             cs = runtime
             ctrl_b = latent_b
