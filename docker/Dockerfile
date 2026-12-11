@@ -1,4 +1,4 @@
-# hrrrcast-ls3dvar: HRRRCast-live fork + LS-3DVar (blocks control, no PCA) + realtime obsdb
+# hrrrcast-ls3dvar: HRRRCast-live fork + LS-3DVar (blocks or hybrid PCA control) + realtime obsdb
 FROM mambaorg/micromamba:1.5.10-jammy
 
 USER root
@@ -17,7 +17,6 @@ RUN chmod +x /opt/hrrrcast/docker/entrypoint.sh /opt/hrrrcast/run_cycle.sh /opt/
 ENV HRRRCAST_REPO=/opt/hrrrcast \
     PYTHONPATH=/opt/hrrrcast/wxldas:/opt/hrrrcast \
     DATA=/data \
-    DOMAIN=socal \
     CUDA_CACHE_PATH=/cache/nv \
     CUDA_CACHE_MAXSIZE=4294967296 \
     TF_CPP_MIN_LOG_LEVEL=2 \

@@ -7,13 +7,39 @@
 #   obsdb  START [END]         render obsdb template + build_obsdb_cycles
 #   cycle  START [END]         stage -> mrms -> asos -> obsdb -> run_cycles (analysis, forecasts, verification)
 #                              SKIP_PREP=1 reuses staged inputs
+#   case   NAME                a preset from cases/NAME.env (domain, period, hold-out), then 'cycle'
+#   cases                      list the presets
 #   shell | <any command>
 # Times: YYYY-MM-DDTHH (UTC). END defaults to START.
+# Analysis: CONTROL=blocks (default; surface state blocks) | pca (hybrid: latent EOF B + blocks)
 set -euo pipefail
 
 REPO=${HRRRCAST_REPO:-/opt/hrrrcast}
 RT=$REPO/scripts/realtime
 export DATA=${DATA:-/data}
+
+# ---- case preset (before the domain: the case names it). Env set by the caller wins.
+if [[ ${1:-} == cases ]]; then
+  for f in "$REPO"/cases/*.env; do
+    printf '%-28s %s\n' "$(basename "$f" .env)" "$(grep -m1 '^#' "$f" | sed 's/^# *//')"
+  done
+  exit 0
+fi
+if [[ ${1:-} == case ]]; then
+  export CASE=${2:?usage: case NAME   (see: cases)}
+  CASEFILE=$REPO/cases/$CASE.env
+  [[ -f $CASEFILE ]] || { echo "no case $CASEFILE; available: $(ls "$REPO/cases" | sed 's/\.env$//' | xargs)" >&2; exit 2; }
+  while IFS='=' read -r k v; do
+    [[ $k =~ ^[A-Z_][A-Z0-9_]*$ ]] || continue
+    v=${v%%#*}; v=$(echo "$v" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/')
+    if [[ $k == DOMAIN ]]; then       # a case's domain is part of the case (images < 2026-12 set DOMAIN=socal)
+      [[ -n ${DOMAIN:-} && $DOMAIN != "$v" ]] && echo "[case] DOMAIN=$DOMAIN ignored: case $CASE is $v" >&2
+      export DOMAIN=$v
+    else
+      [[ -n ${!k:-} ]] || export "$k=$v"
+    fi
+  done < "$CASEFILE"
+fi
 DOMAIN=${DOMAIN:-socal}
 
 # ---- domain -----------------------------------------------------------------
@@ -48,6 +74,16 @@ export MODELS=${MODELS:-/models}            # HRRRCast net-diffusion: model.kera
 export LEADS=${LEADS:-"[1, 2, 3]"}          # forecast leads [h] from each analysis
 export HOLDOUT=${HOLDOUT:-null}             # "0/5" = withhold 1/5 of stations for verification; null = use all
 export VERIFY=${VERIFY:-true}
+
+# ---- analysis control vector (rendered into analysis.template.yaml) ----------
+case ${CONTROL:=blocks} in
+  blocks)     CONTROL_VECTOR=blocks ;;
+  pca|hybrid) CONTROL=pca; CONTROL_VECTOR=pca ;;
+  *) echo "CONTROL=$CONTROL: use blocks or pca (hybrid)" >&2; exit 2 ;;
+esac
+export CONTROL CONTROL_VECTOR
+export SIGMA_B=${SIGMA_B:-10.0} NMODES=${NMODES:-65} CORR_LENGTH=${CORR_LENGTH:-1.0}
+export EOF_FILE=${EOF_FILE:-null} EOF_SAVE=${EOF_SAVE:-null}
 
 hours() {  # START END -> list of YYYY-MM-DDTHH
   local t; t=$(date -u -d "${1/T/ } UTC" +%s); local e; e=$(date -u -d "${2/T/ } UTC" +%s)
@@ -128,18 +164,26 @@ do_cycle() {
     do_stage "$s0" "$e1"; do_mrms "$1" "$e1"; do_asos "$1" "$e1"; do_obsdb "$1" "$e1"
   fi
   # obs types = obsdb sub-folders that exist (asos always; tempest/grenade if their feed was mounted)
-  export OBS_TYPES="[$(ls -d "$DATA/obsdb/$DOMAIN"/*/ 2>/dev/null | xargs -n1 basename | grep -vx mrms | paste -sd, -)]"
+  export OBS_TYPES="[$(ls -d "$DATA/obsdb/$DOMAIN"/*/ 2>/dev/null | xargs -r -n1 basename | grep -vx mrms | paste -sd, -)]"
   export START_ISO=$1 END_ISO=$2 EXP_NAME=${EXP_NAME:-${DOMAIN}_${1//[-:]/}}
   local cd=$RUN_BASE/config; mkdir -p "$cd"
-  export ANALYSIS_CONFIG=$cd/analysis_blocks.yaml
-  render "$REPO/docker/config/analysis_blocks.template.yaml" "$ANALYSIS_CONFIG"
+  export ANALYSIS_CONFIG=$cd/analysis_${EXP_NAME}.yaml
+  render "$REPO/docker/config/analysis.template.yaml" "$ANALYSIS_CONFIG"
   render "$REPO/docker/config/experiment.template.yaml" "$cd/experiment_$EXP_NAME.yaml"
-  echo "[cycle] $EXP_NAME  obs=$OBS_TYPES  leads=$LEADS  holdout=$HOLDOUT  -> $DATA/experiments/$DOMAIN/$EXP_NAME"
+  local ctl=$CONTROL; [[ $CONTROL == pca ]] && ctl="pca (hybrid) nmodes=$NMODES L=$CORR_LENGTH sigma_b=$SIGMA_B eof_file=$EOF_FILE"
+  echo "[cycle] $EXP_NAME  control=$ctl  obs=$OBS_TYPES  leads=$LEADS  holdout=$HOLDOUT  -> $DATA/experiments/$DOMAIN/$EXP_NAME"
   $CYCLE_CMD "$cd/experiment_$EXP_NAME.yaml"
 }
 
+do_case() {
+  [[ -n ${START:-} && -n ${END:-} ]] || { echo "case $CASE: START and END must be set in cases/$CASE.env" >&2; exit 2; }
+  export EXP_NAME=${EXP_NAME:-${CASE}_${CONTROL}}
+  echo "[case] $CASE  domain=$DOMAIN  $START .. $END  control=$CONTROL  exp=$EXP_NAME"
+  do_cycle "$START" "$END"
+}
+
 do_check() {
-  echo "domain=$DOMAIN bbox=$SUB_BBOX halo=$SUB_HALO run_base=$RUN_BASE"
+  echo "domain=$DOMAIN bbox=$SUB_BBOX halo=$SUB_HALO run_base=$RUN_BASE control=$CONTROL"
   nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader || echo "!! no GPU"
   python - <<'PY'
 import tensorflow as tf, numpy, importlib
@@ -147,9 +191,9 @@ print("tf", tf.__version__, "gpus", tf.config.list_physical_devices("GPU"))
 for m in ("ls3dvar", "requests", "boto3", "yaml", "netCDF4", "pandas", "xarray", "numcodecs"):
     try: importlib.import_module(m); print("ok", m)
     except Exception as e: print("!!", m, e)
-import ls3dvar.analysis.bmatrix as b
-assert not hasattr(b, "LatentBMatrix"), "PCA code present"
-print("bmatrix: blocks-only")
+import os, ls3dvar.analysis.bmatrix as b
+print("bmatrix:", "blocks + pca (hybrid)" if hasattr(b, "LatentBMatrix") else "blocks only",
+      "| CONTROL =", os.environ.get("CONTROL"))
 PY
   command -v wgrib2 >/dev/null && echo "ok wgrib2" || echo "!! wgrib2 missing"
   for f in model.keras normalize-stats.nc; do [[ -e $MODELS/$f ]] && echo "ok $MODELS/$f" || echo "!! missing $MODELS/$f"; done
@@ -160,6 +204,7 @@ cmd=${1:-check}; shift || true
 s=${1:-}; e=${2:-${1:-}}
 case $cmd in
   check) do_check ;;
+  case)  do_case ;;
   stage|mrms|asos|obsdb|cycle) [[ -n $s ]] || { echo "usage: $cmd START [END]" >&2; exit 1; }; do_$cmd "$s" "$e" ;;
   shell) exec bash ;;
   *) exec "$cmd" "$@" ;;

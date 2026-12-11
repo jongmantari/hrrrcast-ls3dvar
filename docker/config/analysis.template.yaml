@@ -1,6 +1,9 @@
-# LS-3DVar analysis base config (blocks control vector, no PCA) for run_cycles.
+# LS-3DVar analysis base config for run_cycles.
+#   CONTROL_VECTOR=blocks  surface state blocks only (the configuration of the Nov 2026 results)
+#   CONTROL_VECTOR=pca     hybrid: structured latent B (channel EOFs x Gaussian) + the same blocks
 # Per-cycle keys (hrrr_npz, gfs_npz, providers, outputs.directory, cycling) are set by run_cycles.
-# Upper-case placeholders are filled in by docker/entrypoint.sh.
+# Upper-case placeholders are filled in by docker/entrypoint.sh (CONTROL, SIGMA_B, NMODES,
+# CORR_LENGTH, EOF_FILE, EOF_SAVE, HOLDOUT, MODELS, DATA, DOMAIN).
 lead_hour: 1
 forecast_engine:
   type: hrrrcast
@@ -31,7 +34,12 @@ observations:
     keep_untimed: false
 ls3dvar:
   enabled: true
-  control_vector: blocks
+  control_vector: ${CONTROL_VECTOR}
+  # pca only (ignored by blocks): latent B^1/2 = sigma_b E Lambda^1/2 G_L
+  nmodes: ${NMODES}                 # channel EOFs kept (latent has 256 channels)
+  corr_length: ${CORR_LENGTH}       # latent cells (1 latent cell = 8 model cells = 24 km)
+  eof_file: ${EOF_FILE}             # null = EOFs of this cycle's background latent
+  eof_save: ${EOF_SAVE}             # null = don't write them
   outer_loops: 1
   max_iterations: 40
   blocks:
@@ -44,7 +52,7 @@ ls3dvar:
   holdout_stations: ${HOLDOUT}
   holdout: 0.0
   seed: 0
-  sigma_b: 10.0
+  sigma_b: ${SIGMA_B}                # latent scale (pca); blocks mode ignores it
   minimum_observation_error: 0.5
   observation_errors:
     airTemperatureAt2M: 1.5

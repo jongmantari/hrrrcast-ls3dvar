@@ -2,6 +2,7 @@
 #   export MODELS_DIR=... DATA_DIR=...            (see docker/README.md)
 #   docker compose -f docker/compose.yaml run --rm ls3dvar check
 #   DOMAIN=fl_panhandle docker compose -f docker/compose.yaml run --rm ls3dvar cycle 2026-11-24T12 2026-11-24T14
+#   CONTROL=pca docker compose -f docker/compose.yaml run --rm ls3dvar case fl_panhandle_20261124
 services:
   ls3dvar:
     image: ${IMAGE:-hrrrcast-ls3dvar:latest}
@@ -10,11 +11,19 @@ services:
       dockerfile: docker/Dockerfile
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"     # write /data as the host user
     environment:
-      DOMAIN: ${DOMAIN:-socal}
-      HOLDOUT: ${HOLDOUT:-null}
-      LEADS: ${LEADS:-[1, 2, 3]}
+      DOMAIN: ${DOMAIN:-}              # empty = socal, or the case's domain
+      HOLDOUT: ${HOLDOUT:-}            # empty = entrypoint or case default
+      LEADS: ${LEADS:-}
       ASOS_SKIP_SYNC: ${ASOS_SKIP_SYNC:-}
       SKIP_PREP: ${SKIP_PREP:-}
+      VERIFY: ${VERIFY:-}
+      EXP_NAME: ${EXP_NAME:-}
+      CONTROL: ${CONTROL:-blocks}
+      SIGMA_B: ${SIGMA_B:-}
+      NMODES: ${NMODES:-}
+      CORR_LENGTH: ${CORR_LENGTH:-}
+      EOF_FILE: ${EOF_FILE:-}
+      EOF_SAVE: ${EOF_SAVE:-}
     volumes:
       - ${MODELS_DIR:-./MODELS_DIR-not-set}:/models:ro
       - ${DATA_DIR:-./DATA_DIR-not-set}:/data

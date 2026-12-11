@@ -1,6 +1,6 @@
 # hrrrcast-ls3dvar container
 
-HRRRCast-live fork + LS-3DVar (blocks control vector, no PCA) + realtime obs (IEM ASOS, MRMS),
+HRRRCast-live fork + LS-3DVar (blocks or hybrid PCA control vector) + realtime obs (IEM ASOS, MRMS),
 for any HRRR subdomain in `domains/<name>.env` (`socal`, `fl_panhandle`).
 
 ## Host folders (mounted, never in the image)
@@ -20,8 +20,29 @@ docker compose -f docker/compose.yaml run --rm ls3dvar check
 docker compose -f docker/compose.yaml run --rm ls3dvar cycle 2026-11-24T12 2026-11-24T14
 DOMAIN=fl_panhandle docker compose -f docker/compose.yaml run --rm ls3dvar cycle 2026-11-24T12 2026-11-24T14
 ```
+Presets in `cases/<name>.env` (domain, period, hold-out, leads) run with one command:
+```bash
+docker compose -f docker/compose.yaml run --rm ls3dvar cases                       # list
+docker compose -f docker/compose.yaml run --rm ls3dvar case fl_panhandle_20261124  # blocks
+CONTROL=pca docker compose -f docker/compose.yaml run --rm ls3dvar case fl_panhandle_20261124
+```
+The experiment is `<case>_<control>` unless `EXP_NAME` is set; any variable in the case file can be
+overridden from the environment (e.g. `HOLDOUT=null`).
+
 Steps can run alone: `stage | mrms | asos | obsdb START [END]`; `SKIP_PREP=1 ... cycle` reuses staged inputs.
 `cycle` stages START-1h .. END+max(LEADS) (first background = F01 of START-1h; verification at H+lead).
+
+Analysis control vector (env, rendered into `docker/config/analysis.template.yaml`):
+| variable | default | meaning |
+|---|---|---|
+| `CONTROL` | `blocks` | `blocks`: surface state blocks only (the Nov 2026 results). `pca` (alias `hybrid`): structured latent B plus the same blocks, one cost function |
+| `SIGMA_B` | `10.0` | latent scale: B_z^1/2 = sigma_b E Lambda^1/2 G_L (pca only) |
+| `NMODES` | `65` | channel EOFs kept, of 256 latent channels |
+| `CORR_LENGTH` | `1.0` | latent Gaussian length, latent cells (1 cell = 8 model cells = 24 km) |
+| `EOF_FILE` / `EOF_SAVE` | `null` | load a fixed EOF basis / save this cycle's (npz with `E`, `lam`); default: recompute from each background |
+
+The hybrid's sigma_b and block sigmas are hand-set and not yet calibrated; compare against `blocks` with the
+same case and hold-out before using it for results.
 
 Settings (env): `DOMAIN`, `LEADS` (`[1, 2, 3]`), `HOLDOUT` (`null` = assimilate all; `0/5` = withhold 1/5 for scoring),
 `ASOS_SKIP_SYNC=1`, `SKIP_PREP=1`. Output: `$DATA_DIR/experiments/<domain>/<domain>_<START>/` (`verification*.csv`).
@@ -29,3 +50,7 @@ Settings (env): `DOMAIN`, `LEADS` (`[1, 2, 3]`), `HOLDOUT` (`null` = assimilate 
 ## New domain
 `domains/<name>.env`: `SUB_BBOX=N,W,S,E`, `SUB_HALO=40`, `DOMAIN_NAME`, `ASOS_NETWORKS="XX_ASOS ..."`.
 `python src/crop_domain.py --bbox N,W,S,E --halo 40 --dry-run` gives the crop (height%8==3, width%8==7).
+
+## AWS
+`aws/ls3dvar/launch.sh --case fl_panhandle_20261124 [--control pca]` runs a case on a GPU instance
+with this checkout's code and copies the results to S3; see `aws/ls3dvar/README.md`.
