@@ -108,6 +108,7 @@ from ls3dvar.hrrrcast.channels import (  # noqa: E402
 from ls3dvar.analysis.bmatrix import (  # noqa: E402
     LatentBMatrix, ControlSpaceRuntime, HybridControlRuntime,
 )
+from ls3dvar.analysis import forcing_control as fcmod  # noqa: E402
 from ls3dvar.obs.operators import (  # noqa: E402
     PRES_CHANNEL, PRES_STD, PRES_MEAN, T2M_CHANNEL, T2M_STD, D2M_CHANNEL, D2M_STD,
 )
@@ -317,6 +318,21 @@ def main():
                     help="REFC for --pseudo-obs/--insert from the reference (truth) or MRMS")
     ap.add_argument("--mrms-dir", default=None, help="mrms_stage.py output dir")
     ap.add_argument("--mrms-field", default=None, help="refc_t_mean (default) | refc_t (max)")
+    ap.add_argument("--forcing-control", action="store_true",
+                    help="add a large-scale GFS forcing correction to the control + consistency "
+                         "term Jc (analysis/forcing_control.py; needs --control pca or blocks). "
+                         "Also enabled by ls3dvar.forcing_control.enabled")
+    ap.add_argument("--no-forcing-control", action="store_true",
+                    help="turn the forcing control off even if the config enables it (wins over "
+                         "--forcing-control); runs are then identical to the code without it")
+    ap.add_argument("--fc-sigma-scale", type=float, nargs="+", default=None,
+                    help="multiply every forcing sigma_f (sweep, like --sigma-b): 0 = forcing "
+                         "fixed, Jc pulls the analysis toward GFS; large = forcing follows the analysis")
+    ap.add_argument("--fc-clim", default=None,
+                    help="climatological offsets npz from tools/forcing_bstats.py "
+                         "(ls3dvar.forcing_control.clim_file)")
+    ap.add_argument("--forcing-out", default=None,
+                    help="also copy the (last) corrected GFS forcing npz here (for the forecast)")
     args = ap.parse_args()
 
     import os
@@ -718,10 +734,51 @@ def main():
             sd_, un_ = 1.0, "sigma"
         TRUTH_VARS.append((key, names.index(nm), sd_, un_))
 
-    bmats = {}
-    combos = [(L, sb, Lps) for L in lengths for sb in sigmas for Lps in ps_lengths]
+    # ------------------------------------------------------------------
+    # GFS forcing control (large-scale "LBC" correction + consistency term)
+    # ------------------------------------------------------------------
+    fcs = fcmod.settings(cfg, args)
+    fc_scales = [None]
+    fc_cache, fc_pairs, fc_t0, fc_clim = {}, None, None, None
+    if fcs["enabled"]:
+        if args.control not in ("pca", "blocks"):
+            raise SystemExit("--forcing-control needs --control pca or blocks (unit-variance control)")
+        if bool(cfg.get("background", {}).get("blend", {}).get("enabled", False)):
+            print("WARNING: large-scale blend AND forcing control both use GFS: GFS counted twice")
+        gx = np.asarray(gfs["model_input"])
+        gnames = fcmod.names_of(gfs, "gfs", gx.shape[-1])
+        banner("FORCING CONTROL (GFS large-scale correction + Jc)")
+        fc_pairs = fcmod.build_pairs(fcs["pairs"], names, gnames, stats)
+        fc_t0, scores = fcmod.select_time_index(x_b, gx, fc_pairs,
+                                                int(fcs["stride"]), fcs["time_index"])
+        if scores is not None:
+            print("  GFS index -> normalized rms(gfs - bg): "
+                  + "  ".join(f"[{t}] {s_:.3f}" for t, s_ in enumerate(scores)) + f"   -> {fc_t0}")
+        if fcs["clim_file"]:
+            fc_clim = dict(np.load(fcs["clim_file"], allow_pickle=False))
+            print(f"  climatological offsets: {fcs['clim_file']}")
+        else:
+            print("  NOTE: no clim_file: systematic GFS-HRRR differences are treated as errors "
+                  "(run tools/forcing_bstats.py)")
+        for p in fc_pairs:
+            print(f"  {p.name:10s} gfs ch {p.g_ch:3d}  sigma_f={p.sigma_f:g}  sigma_c={p.sigma_c:g} "
+                  f"{unit_of(p.name)}")
+        fc_scales = args.fc_sigma_scale or [float(fcs["sigma_scale"])]
 
-    for L, sigma_b, Lps in combos:
+    def forcing_control_for(scale):
+        if scale not in fc_cache:
+            fc_cache[scale] = fcmod.ForcingControl(
+                gx, fc_pairs, dx_km, stride=int(fcs["stride"]),
+                cutoff_km=float(fcs["cutoff_km"]), corr_length_km=float(fcs["corr_length_km"]),
+                t0=fc_t0, tau_hours=fcs["tau_hours"], clim=fc_clim,
+                jc_scale=float(fcs["jc_scale"]), sigma_scale=scale)
+        return fc_cache[scale]
+
+    bmats = {}
+    combos = [(L, sb, Lps, fsc) for L in lengths for sb in sigmas for Lps in ps_lengths
+              for fsc in fc_scales]
+
+    for L, sigma_b, Lps, fsc in combos:
         bmat = None
         if args.control == "pca":
             if L not in bmats:
@@ -754,6 +811,14 @@ def main():
             cs = runtime
             ctrl_b = latent_b
             tag = f"sb{sigma_b:g}"
+
+        fc = None
+        if fsc is not None:
+            fc = forcing_control_for(fsc)
+            cs = fcmod.ForcingAugmentedRuntime(cs, fc, tuple(ctrl_b.shape))
+            ctrl_b = tf.zeros(cs.control_shape, tf.float32)
+            tag += f"_fc{fsc:g}"
+            print(f"\nFORCING CONTROL: {fc.summary()}")
 
         solver = LS3DVARMultiSolver(cs)
         ctrl_sigma = sigma_b if args.control == "latent" else 1.0
@@ -837,6 +902,21 @@ def main():
         print(f"  latent increment rms = {rms(dz):.4e}   state increment rms = {rms(inc):.4e} "
               f"sigma   max = {np.abs(inc).max():.4e}")
         print(f"  PRES increment rms = {rms(dps):.1f} Pa   max = {np.abs(dps).max():.1f} Pa")
+
+        if fc is not None:
+            v_fa = cs.forcing_part(ctrl_a)
+            jc_b = float(fc.cost(x_b, tf.zeros([fc.size], tf.float32))[0])
+            jc_a = float(fc.cost(x_a, v_fa)[0])
+            row.update(fc_sigma_scale=fsc, fc_Jc_b=jc_b, fc_Jc_a=jc_a)
+            print(f"  FORCING CONTROL  Jc {jc_b:.3f} -> {jc_a:.3f}   "
+                  f"large-scale mismatch P(x) - P(gfs + df) - m, rms [physical]:")
+            for r_ in fc.report(x_b, x_a, v_fa):
+                un_ = unit_of(r_["pair"])
+                print(f"    {r_['pair']:10s} {r_['mismatch_b']:9.3f} -> {r_['mismatch_a']:9.3f} {un_:5s}"
+                      f"   df rms {r_['df_rms']:8.3f}  mean {r_['df_mean']:+8.3f}")
+                row[f"fc_{r_['pair']}_mis_b"] = r_["mismatch_b"]
+                row[f"fc_{r_['pair']}_mis_a"] = r_["mismatch_a"]
+                row[f"fc_{r_['pair']}_df_rms"] = r_["df_rms"]
 
         # domain-mean O-A bias (does the analysis remove the background bias?)
         for k in data:
@@ -922,6 +1002,14 @@ def main():
             print(f"analysis -> {args.analysis_out}")
         np.savez(sb_dir / "increment_t2m_d2m_ps.npz", increment=inc, x_b=x_b, x_a=x_a,
                  latent_b=latent_b.numpy(), latent_a=latent_a.numpy())
+        if fc is not None:
+            f_out = fc.write(gfs, cs.forcing_part(ctrl_a), sb_dir / "forcing_analysis.npz",
+                             info=f"analysis={hrrr['init_datetime']} tag={tag}")
+            print(f"corrected GFS forcing -> {f_out}")
+            if args.forcing_out:
+                Path(args.forcing_out).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(f_out, args.forcing_out)
+                print(f"forcing -> {args.forcing_out}")
 
     df = pd.DataFrame(sweep)
     df.to_csv(outdir / "sigma_b_sweep.csv", index=False)

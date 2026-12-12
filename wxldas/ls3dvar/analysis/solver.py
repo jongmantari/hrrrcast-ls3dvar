@@ -33,6 +33,13 @@ class LS3DVARMultiSolver:
             r = d / g["s"]
             Jk[name] = 0.5 * tf.reduce_sum(tf.square(r))
             innov.append(r)
+        # optional runtime terms beyond the observation groups (e.g. the forcing
+        # consistency term of analysis/forcing_control.py): name -> (J, residuals)
+        extra = getattr(self.runtime, "extra_terms", None)
+        if extra is not None:
+            for name, (J_, r_) in extra(c, x).items():
+                Jk[name] = J_
+                innov.append(r_)
         return Jb, Jk, tf.concat(innov, 0)
 
     def solve(self, latent_background, state, groups, sigma_b, max_iters,

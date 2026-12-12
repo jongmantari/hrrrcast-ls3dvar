@@ -62,6 +62,18 @@ analysis:
     #   stop_window: 5
     #   stop_reduction: null          # e.g. 0.9: stop at 90% J reduction (case dependent:
     #                                 #   12 Aug 19Z stopped early, 20Z never reached it)
+    #   forcing_control:              # GFS forcing correction + Jc (analysis/forcing_control.py);
+    #     enabled: true               #   needs control_vector pca or blocks; turn background.blend off
+    #     clim_file: ${data}/forcing_clim.npz   # from tools/forcing_bstats.py (strongly advised)
+    #     sigma_scale: 1.0            # x every sigma_f; sweep with --fc-sigma-scale 0 0.5 1 2
+    #     stride: 8                   # coarse grid of P and of the control (model cells)
+    #     cutoff_km: 1000             # P half-power wavelength
+    #     corr_length_km: 500         # B_f kernel std
+    #     tau_hours: 6                # decay of the correction away from the analysis time
+    #     pairs:                      # physical units; sigma_f 0 = consistency only, not controlled
+    #       - {var: TMP, levels: [250, 500, 850], sigma_f: 1.0, sigma_c: 0.3}
+    #       - {var: T2M, sigma_f: 1.5, sigma_c: 0.5}
+    #       - {var: MSLMA, gfs: PRMSL, sigma_f: 150, sigma_c: 50}
     # observations:
     #   time_window: {half_width_minutes: 20}
   extra_args: ""                      # extra command-line flags (override the config), e.g. "--outer 1"
@@ -71,6 +83,9 @@ forecast:
   enabled: true
   leads: [1, 2, 3]                    # [h], 1..6. Cycling (source: cycled) always makes F01 from an
   from: [an, bg]                      # an = from the analysis, bg = from the background (no-DA control)
+                                      # + an_gfs = from the analysis with the ORIGINAL GFS forcing; only
+                                      #   with the forcing control on (then `an` uses the corrected
+                                      #   forcing_analysis.npz): isolates the forcing correction
 
 verification:
   enabled: true                       # lead 0 at H and lead L at H+L, vs obs and the reference analysis

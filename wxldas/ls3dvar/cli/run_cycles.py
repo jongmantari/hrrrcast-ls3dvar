@@ -32,6 +32,10 @@ scripts/cycle_ls3dvar.sh:
     blend        optional large-scale blend toward GFS at H (raw F01 kept as background_raw.npz)
     analysis     LS-3DVar with obs <obsdb_root>/<type>/<H>   (analysis.enabled)
     forecasts    F<leads> from the analysis (an) and the background (bg)   (forecast.enabled)
+                 With the GFS forcing control (analysis config ls3dvar.forcing_control), the
+                 analysis also writes <cycle>/forcing_analysis.npz and the `an` forecasts use it;
+                 `bg` keeps the original GFS. forecast.from may add `an_gfs`: forecasts from the
+                 analysis with the ORIGINAL GFS forcing (the forcing correction alone, A/B).
     verification lead 0 at H, lead L at H+L, vs obs and vs the reference analysis
                  -> <exp>/verification.csv (+ verification_heldout.csv)   (verification.enabled)
 
@@ -80,6 +84,10 @@ DEFAULTS = {
 }
 FREE_FORM = {("analysis", "overrides"), ("runtime", "env"), ("paths",)} | ST.FREE_FORM   # any keys allowed
 BG_SOURCES = ("reference_forecast", "cycled", "forecast_dir")
+# forecast sources: an = analysis (+ its corrected GFS forcing, if any), bg = background,
+# an_gfs = analysis with the original GFS forcing (only when a corrected forcing exists)
+FC_SOURCES = ("an", "an_gfs", "bg")
+FORCING_FILE = "forcing_analysis.npz"
 # settings that may change between runs of the same experiment (resume)
 RESUMABLE = {("experiment", "start"), ("experiment", "end"), ("experiment", "resume"), ("runtime",),
              ("prep",), ("post",), ("push",)}
@@ -174,7 +182,7 @@ class Experiment:
             raise SystemExit("analysis.base_config is required (the ls3dvar: / observations: config)")
         self.fc, self.vf, self.rt = fc, vf, rt
         self.leads = sorted({int(L) for L in fc["leads"]}) if fc["enabled"] else []
-        self.fc_from = [s for s in fc["from"] if s in ("an", "bg")] if fc["enabled"] else []
+        self.fc_from = [s for s in fc["from"] if s in FC_SOURCES] if fc["enabled"] else []
         if not an["enabled"]:
             self.fc_from = [s for s in self.fc_from if s == "bg"]          # no analysis: bg only
         # cycling from the analysis needs its F01, even if forecasts are off or skip lead 1
@@ -360,6 +368,9 @@ class Cycler:
         if x.an["truth"]:
             args += ["--truth-npz", x.ref / cycstr(t) / f"hrrr_{ymd_hh(t)}.npz"]
         args += ["--analysis-out", an]
+        if x.code == "ls3dvar":                    # written only when the forcing control is on
+            (d / FORCING_FILE).unlink(missing_ok=True)
+            args += ["--forcing-out", d / FORCING_FILE]
         sec = self.steps.run("analysis", x.mod["analysis"], args, d / "analysis.log", watch=self.watch_an,
                              timeout=x.rt.get("analysis_timeout") or x.rt["step_timeout"],
                              timeout_name="runtime.analysis_timeout")
@@ -372,11 +383,22 @@ class Cycler:
                             log_print(m)
                     break
         log_print(f"  analysis done in {fmt_seconds(sec)}   (log: {(d / 'analysis.log').relative_to(x.exp)})")
+        if nonempty(d / FORCING_FILE):
+            log_print(f"  corrected GFS forcing: {(d / FORCING_FILE).relative_to(x.exp)}")
         return an
+
+    def forcing_for(self, t, d, src):
+        """GFS npz for the forecasts from `src`: the analysis' corrected forcing for `an` when
+        the forcing control wrote one, else the reference GFS"""
+        corrected = d / FORCING_FILE
+        if src == "an" and nonempty(corrected):
+            return corrected
+        return self.x.ref / cycstr(t) / f"gfs_{ymd_hh(t)}.npz"
 
     def forecasts(self, t, d, states):
         x = self.x
-        for src in ("an", "bg"):
+        states = dict(states, an_gfs=states.get("an"))
+        for src in FC_SOURCES:
             leads = list(x.leads) if src in x.fc_from else []
             if src == "an" and x.need_an_f01 and 1 not in leads:
                 leads = [1] + leads
@@ -384,12 +406,16 @@ class Cycler:
                 leads = [1] + leads
             if not leads or states.get(src) is None:
                 continue
+            if src == "an_gfs" and not nonempty(d / FORCING_FILE):
+                continue                           # no corrected forcing: an_gfs would equal an
             last = d / f"fcst_{src}_f{leads[-1]:02d}.npz"
             if self.have(last):
                 continue
-            log_print(f"{time.strftime('%H:%M:%S')} [fc] F0{{{','.join(map(str, leads))}}} from {src}")
+            gfs = self.forcing_for(t, d, src)
+            tag = " (corrected GFS forcing)" if gfs.name == FORCING_FILE else ""
+            log_print(f"{time.strftime('%H:%M:%S')} [fc] F0{{{','.join(map(str, leads))}}} from {src}{tag}")
             sec = self.steps.run(f"forecast {src}", x.mod["forecast"],
-                                 ["--hrrr-npz", states[src], "--gfs-npz", x.ref / cycstr(t) / f"gfs_{ymd_hh(t)}.npz",
+                                 ["--hrrr-npz", states[src], "--gfs-npz", gfs,
                                   "--lead", *leads, "--out", d / f"fcst_{src}_f{{lead:02d}}.npz"],
                                  d / f"fcst_{src}.log", watch=self.watch_fc)
             log_print(f"  forecasts from {src} done in {fmt_seconds(sec)}")
@@ -433,7 +459,8 @@ class Cycler:
         for L in x.leads:
             tv = t + timedelta(hours=L)
             truth = x.ref / cycstr(tv) / f"hrrr_{ymd_hh(tv)}.npz"
-            states = {s: d / f"fcst_{s}_f{L:02d}.npz" for s in ("an", "bg") if s in x.fc_from}
+            states = {s: d / f"fcst_{s}_f{L:02d}.npz" for s in FC_SOURCES if s in x.fc_from
+                      and (s != "an_gfs" or nonempty(d / f"fcst_{s}_f{L:02d}.npz"))}
             if not states:
                 continue
             one(states, truth if truth.exists() else None, L, False)
@@ -459,6 +486,9 @@ class Cycler:
         log_print(f"  background first={x.bg['first_cycle']} then={x.bg['source']}   blend {int(bool(x.bg['blend']['enabled']))}")
         log_print(f"  analysis {'on' if x.an['enabled'] else 'OFF'}   forecast {'on' if x.fc['enabled'] else 'OFF'}"
                   f"   verification {'on' if x.vf['enabled'] else 'OFF'}")
+        fcc = (base.get("ls3dvar", {}) or {}).get("forcing_control") or {}
+        log_print(f"  GFS forcing control {'on (an forecasts use the corrected forcing)' if fcc.get('enabled') else 'off'}"
+                  f"{'   + an_gfs forecasts' if 'an_gfs' in x.fc_from else ''}")
 
         first = True
         for t in hours(x.start, x.end):
@@ -505,16 +535,22 @@ def summary(x):
         d["lead"] = d["lead"].astype(int)
         d = d.drop_duplicates(["cycle", "lead", "state", "var"], keep="last")
         print("\n" + "=" * 90 + "\nSUMMARY (mean over cycles)   O-F rms vs obs   |   rms vs HRRR analysis (all)\n" + "=" * 90)
+        has_ag = "an_gfs" in set(d["state"])
         for var in SUMMARY_VARS:
             s = d[d["var"] == var].pivot_table(index="lead", columns="state", values=["rms", "truth_all"], aggfunc="mean")
             if s.empty:
                 continue
             print(f"\n{var}")
-            print(f"{'lead':>4s} {'obs bg':>9s} {'obs an':>9s} {'impr%':>7s}   {'ref bg':>9s} {'ref an':>9s} {'impr%':>7s}")
+            print(f"{'lead':>4s} {'obs bg':>9s} {'obs an':>9s} {'impr%':>7s}   {'ref bg':>9s} {'ref an':>9s} {'impr%':>7s}"
+                  + (f"   {'obs an_gfs':>10s} {'ref an_gfs':>10s} {'forcing%':>8s}" if has_ag else ""))
             for L, r in s.iterrows():
                 ob, oa = r.get(("rms", "bg"), float("nan")), r.get(("rms", "an"), float("nan"))
                 tb, ta = r.get(("truth_all", "bg"), float("nan")), r.get(("truth_all", "an"), float("nan"))
-                print(f"{L:4d} {ob:9.3f} {oa:9.3f} {100 * (ob - oa) / ob:+7.2f}   {tb:9.3f} {ta:9.3f} {100 * (tb - ta) / tb:+7.2f}")
+                line = f"{L:4d} {ob:9.3f} {oa:9.3f} {100 * (ob - oa) / ob:+7.2f}   {tb:9.3f} {ta:9.3f} {100 * (tb - ta) / tb:+7.2f}"
+                if has_ag:                         # forcing% = gain of the corrected over the original forcing
+                    og, tg = r.get(("rms", "an_gfs"), float("nan")), r.get(("truth_all", "an_gfs"), float("nan"))
+                    line += f"   {og:10.3f} {tg:10.3f} {100 * (og - oa) / og:+8.2f}"
+                print(line)
         print(f"\n(cycles: {d['cycle'].nunique()}; csv: {path})")
 
 

@@ -1,0 +1,115 @@
+# LS-3DVar cycling: GFS forcing control (surface pairs corrected, upper air monitored only)
+# an     = forecast from the analysis with the CORRECTED GFS forcing
+# an_gfs = forecast from the same analysis with the ORIGINAL GFS forcing
+# bg     = forecast from the background (no DA)
+experiment:
+  name: fc_sfc_test
+  start: 2026-08-11T00
+  end: 2026-08-11T03
+  output_dir: ${data}/experiments
+  resume: true
+  code: ls3dvar
+  deterministic: false
+paths:
+  data: /home/jonggyunkim/runs/s3/HRRRCast-live
+  reference_dir: /home/jonggyunkim/runs/s3/HRRRCast-live/reference/hrrr_ana
+  obsdb_root: /home/jonggyunkim/runs/s3/HRRRCast-live/obsdb
+background:
+  first_cycle: reference_forecast
+  source: cycled
+  forecast_dir: null
+  lead: 1
+  blend:
+    enabled: false
+    args: --cutoff-km 1000 --pmax 850 --weight 1.0
+observations:
+  types:
+  - asos
+  - tempest
+  - grenade
+  holdout_stations: 0/5
+analysis:
+  enabled: true
+  base_config: /home/jonggyunkim/runs/s3/HRRRCast-live/configs/frozen_v1/test.yaml
+  overrides:
+    ls3dvar:
+      control_vector: pca
+      corr_length: [2]
+      sigma_b: [5]
+      forcing_control:
+        enabled: true
+  extra_args: ''
+  truth: true
+forecast:
+  enabled: true
+  leads:
+  - 1
+  - 2
+  - 3
+  from:
+  - an
+  - an_gfs
+  - bg
+verification:
+  enabled: true
+  qc: true
+  config: null
+runtime:
+  step_timeout: 900
+  analysis_timeout: 1800
+  retries: 3
+  retry_wait: 20
+  python: null
+  prep_timeout: 0
+  post_timeout: 0
+  env:
+    CUDA_CACHE_MAXSIZE: '4294967296'
+    TF_FORCE_GPU_ALLOW_GROWTH: 'true'
+prep:
+  reference:
+    enabled: false
+    script: ${data}/stage_reference.sh
+    run_missing: true
+    copy: false
+    env: {}
+  obs:
+    enabled: false
+    script: ${data}/build_obsdb_cycles.py
+    config: ${data}/obsdb_cycles.yaml
+    python: null
+  mrms:
+    enabled: false
+    via: mrms_stage
+    script: ${data}/mrms_stage.py
+    dir: ${data}/mrms
+    args: ''
+    python: null
+  background:
+    enabled: false
+post:
+  dir: null
+  python: null
+  plots:
+    enabled: false
+    script: ${data}/plot_ls3dvar_cycling.py
+    template: ${data}/plot_ls3dvar.yaml
+    only:
+    - verification
+    - precip
+    verification_csv: auto
+    set: {}
+  fields:
+    enabled: false
+    script: ${data}/plot_ls3dvar_cycling.py
+    template: ${data}/fine_fields.yaml
+    set: {}
+  diagnostics:
+    enabled: false
+    script: ${data}/ls3dvar_diagnostics.py
+    template: ${data}/diag_fine_da.yaml
+    only: null
+    set: {}
+  threat:
+    enabled: false
+    script: ${data}/plot_mrms_threat.py
+    hrrr: false
