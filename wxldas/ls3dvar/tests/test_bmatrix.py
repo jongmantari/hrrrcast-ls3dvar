@@ -12,7 +12,7 @@ import tensorflow as tf
 
 from ls3dvar.analysis.bmatrix import (
     ControlSpaceRuntime, HybridControlRuntime, LatentBMatrix, channel_eofs,
-    gaussian_kernel_1d, gaussian_smooth, load_eofs, save_eofs,
+    gaussian_kernel_1d, gaussian_smooth, latent_weight_field, load_eofs, save_eofs,
 )
 
 NY, NX, C = 12, 10, 16          # latent grid (real: ~33 x 30 x 256)
@@ -32,6 +32,7 @@ class FakeRuntime:
 
     def __init__(self, latent_b):
         self.zb = tf.constant(latent_b)
+        self.x_b = tf.zeros((1, H, W, NCH))
         self.P = tf.constant(np.random.default_rng(1).normal(size=(C, NCH)).astype(np.float32))
 
     def analysis_state(self, z, state):
@@ -139,6 +140,43 @@ def test_blocks_only_unchanged():
     assert hy.n_z == 0 and hy.control_shape == (2 * H * W,)
     v = np.random.default_rng(5).normal(size=hy.control_shape).astype(np.float32)
     np.testing.assert_array_equal(hy.to_latent(v).numpy(), zb)
+
+
+def test_latent_sea_weight():
+    land = np.zeros((H, W), np.float32)
+    land[:, : W // 2] = 1.0
+    assert latent_weight_field(land, 1.0, 5, [1], NCH) is None            # off
+    w = latent_weight_field(land, 0.2, 0, [1, 2], NCH)                    # no taper
+    assert w.shape == (1, H, W, NCH)
+    np.testing.assert_allclose(w[0, :, 0, 1], 1.0)                        # land
+    np.testing.assert_allclose(w[0, :, -1, 2], 0.2)                       # sea
+    np.testing.assert_allclose(w[..., [0, 3, 4]], 1.0)                    # other channels
+    wt = latent_weight_field(land, 0.2, 4, [1], NCH)[0, H // 2, :, 1]     # tapered coast
+    assert np.all(np.diff(wt) <= 1e-6) and 0.2 - 1e-5 <= wt.min() and wt.max() <= 1 + 1e-5
+    assert 0.25 < wt[W // 2] < 0.95
+
+    zb = _latent()
+    b = LatentBMatrix(zb, nmodes=6, corr_length=1.0)
+    rt = FakeRuntime(zb)
+    off = HybridControlRuntime(rt, b, zb, 3.0, _blocks(), (H, W), NCH)
+    on = HybridControlRuntime(rt, b, zb, 3.0, _blocks(), (H, W), NCH,
+                              latent_weight=latent_weight_field(land, 0.0, 0, [1, 2], NCH))
+    n_z = NY * NX * 6
+    v = np.zeros(on.control_shape, np.float32)
+    v[:n_z] = np.random.default_rng(6).normal(size=n_z)                  # latent part only
+    x_off, x_on = off.analysis_state(v, None).numpy(), on.analysis_state(v, None).numpy()
+    sea = slice(W // 2, None)
+    assert np.abs(x_on[0, :, sea, 1:3]).max() == 0.0                      # sea weight 0
+    np.testing.assert_allclose(x_on[0, :, : W // 2], x_off[0, :, : W // 2], atol=1e-6)  # land same
+    np.testing.assert_allclose(x_on[..., [0, 3, 4]], x_off[..., [0, 3, 4]], atol=1e-6)
+    v2 = np.zeros(on.control_shape, np.float32)
+    v2[n_z:] = np.random.default_rng(7).normal(size=2 * H * W)           # blocks are not weighted
+    np.testing.assert_allclose(on.analysis_state(v2, None).numpy(),
+                               off.analysis_state(v2, None).numpy(), atol=1e-6)
+    cs = ControlSpaceRuntime(rt, b, zb, 3.0,
+                             latent_weight=latent_weight_field(land, 0.0, 0, [1], NCH))
+    vz = v[:n_z].reshape(b.control_shape)
+    assert np.abs(cs.analysis_state(vz, None).numpy()[0, :, sea, 1]).max() == 0.0
 
 
 if __name__ == "__main__":

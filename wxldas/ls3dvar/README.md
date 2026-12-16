@@ -58,7 +58,9 @@ names are all the same as the old driver's.
 
 `pca` keys: `nmodes` (65), `corr_length` (latent cells; a list sweeps), `sigma_b`,
 `eof_file` (fixed EOF basis npz with `E`, `lam`; default: recompute from this cycle's z_b),
-`eof_save` (write this cycle's EOFs). The environment variables `LS3DVAR_EOF_FILE` and
+`eof_save` (write this cycle's EOFs), `latent_sea_weight` (scale the decoded latent increment over
+open water on `latent_mask_vars`, default T2M D2M U10 V10; 1 = off), `latent_taper` (coast taper,
+model cells). The environment variables `LS3DVAR_EOF_FILE` and
 `LS3DVAR_EOF_SAVE` do the same. The solver output folder is `pca_L<L>_sb<sigma_b>_<blocks>`.
 
 The EOFs are computed from one background state, with grid points as samples, so Lambda is

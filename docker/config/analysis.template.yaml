@@ -3,7 +3,7 @@
 #   CONTROL_VECTOR=pca     hybrid: structured latent B (channel EOFs x Gaussian) + the same blocks
 # Per-cycle keys (hrrr_npz, gfs_npz, providers, outputs.directory, cycling) are set by run_cycles.
 # Upper-case placeholders are filled in by docker/entrypoint.sh (CONTROL, SIGMA_B, NMODES,
-# CORR_LENGTH, EOF_FILE, EOF_SAVE, HOLDOUT, MODELS, DATA, DOMAIN).
+# CORR_LENGTH, EOF_FILE, EOF_SAVE, LATENT_SEA_WEIGHT, LATENT_TAPER, HOLDOUT, MODELS, DATA, DOMAIN).
 lead_hour: 1
 forecast_engine:
   type: hrrrcast
@@ -40,6 +40,9 @@ ls3dvar:
   corr_length: ${CORR_LENGTH}       # latent cells (1 latent cell = 8 model cells = 24 km)
   eof_file: ${EOF_FILE}             # null = EOFs of this cycle's background latent
   eof_save: ${EOF_SAVE}             # null = don't write them
+  latent_sea_weight: ${LATENT_SEA_WEIGHT}   # latent increment weight over open water (1 = off)
+  latent_taper: ${LATENT_TAPER}     # coast taper of that weight [model cells]
+  latent_mask_vars: [T2M, D2M, U10, V10]   # channels it applies to ([all] for every channel)
   outer_loops: 1
   max_iterations: 40
   blocks:

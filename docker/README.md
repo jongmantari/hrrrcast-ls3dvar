@@ -36,10 +36,12 @@ Analysis control vector (env, rendered into `docker/config/analysis.template.yam
 | variable | default | meaning |
 |---|---|---|
 | `CONTROL` | `blocks` | `blocks`: surface state blocks only (the Nov 2026 results). `pca` (alias `hybrid`): structured latent B plus the same blocks, one cost function |
-| `SIGMA_B` | `10.0` | latent scale: B_z^1/2 = sigma_b E Lambda^1/2 G_L (pca only) |
+| `SIGMA_B` | `5.0` | latent scale: B_z^1/2 = sigma_b E Lambda^1/2 G_L (pca only). On fl_panhandle 2026-11-24, 3/5/10 were tried: larger helps T2M over land, hurts T2M over sea; 5 was never worse than blocks |
 | `NMODES` | `65` | channel EOFs kept, of 256 latent channels |
 | `CORR_LENGTH` | `1.0` | latent Gaussian length, latent cells (1 cell = 8 model cells = 24 km) |
 | `EOF_FILE` / `EOF_SAVE` | `null` | load a fixed EOF basis / save this cycle's (npz with `E`, `lam`); default: recompute from each background |
+| `LATENT_SEA_WEIGHT` | `1.0` (off) | weight of the decoded latent increment over open water on T2M, D2M, U10, V10 (`latent_mask_vars`); e.g. `0.3` with `SIGMA_B=10` keeps the land gain and damps the sea change |
+| `LATENT_TAPER` | `10` | coast taper of that weight, Gaussian std in model cells (~30 km) |
 
 The hybrid's sigma_b and block sigmas are hand-set and not yet calibrated; compare against `blocks` with the
 same case and hold-out before using it for results.

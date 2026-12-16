@@ -70,7 +70,8 @@ aws/ls3dvar/launch.sh --cycle "2026-11-20T12 2026-11-20T17" --data-seed ls3dvar-
 
 | `--env` name | default | meaning |
 |---|---|---|
-| `SIGMA_B` | `10.0` | latent scale (pca only) |
+| `SIGMA_B` | `5.0` | latent scale (pca only) |
+| `LATENT_SEA_WEIGHT`, `LATENT_TAPER` | `1.0`, `10` | latent increment weight over open water (1 = off) and its coast taper in model cells (pca only) |
 | `NMODES` | `65` | channel EOFs kept, of 256 latent channels (pca only) |
 | `CORR_LENGTH` | `1.0` | latent correlation length, latent cells of 24 km (pca only) |
 | `EOF_FILE`, `EOF_SAVE` | `null` | fixed EOF basis to load / this cycle's EOFs to save, as paths under `/data` (pca only) |

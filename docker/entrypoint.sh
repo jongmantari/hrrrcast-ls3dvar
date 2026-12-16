@@ -82,7 +82,8 @@ case ${CONTROL:=blocks} in
   *) echo "CONTROL=$CONTROL: use blocks or pca (hybrid)" >&2; exit 2 ;;
 esac
 export CONTROL CONTROL_VECTOR
-export SIGMA_B=${SIGMA_B:-10.0} NMODES=${NMODES:-65} CORR_LENGTH=${CORR_LENGTH:-1.0}
+export SIGMA_B=${SIGMA_B:-5.0} NMODES=${NMODES:-65} CORR_LENGTH=${CORR_LENGTH:-1.0}
+export LATENT_SEA_WEIGHT=${LATENT_SEA_WEIGHT:-1.0} LATENT_TAPER=${LATENT_TAPER:-10}
 export EOF_FILE=${EOF_FILE:-null} EOF_SAVE=${EOF_SAVE:-null}
 
 hours() {  # START END -> list of YYYY-MM-DDTHH
@@ -170,7 +171,7 @@ do_cycle() {
   export ANALYSIS_CONFIG=$cd/analysis_${EXP_NAME}.yaml
   render "$REPO/docker/config/analysis.template.yaml" "$ANALYSIS_CONFIG"
   render "$REPO/docker/config/experiment.template.yaml" "$cd/experiment_$EXP_NAME.yaml"
-  local ctl=$CONTROL; [[ $CONTROL == pca ]] && ctl="pca (hybrid) nmodes=$NMODES L=$CORR_LENGTH sigma_b=$SIGMA_B eof_file=$EOF_FILE"
+  local ctl=$CONTROL; [[ $CONTROL == pca ]] && ctl="pca (hybrid) nmodes=$NMODES L=$CORR_LENGTH sigma_b=$SIGMA_B sea_weight=$LATENT_SEA_WEIGHT eof_file=$EOF_FILE"
   echo "[cycle] $EXP_NAME  control=$ctl  obs=$OBS_TYPES  leads=$LEADS  holdout=$HOLDOUT  -> $DATA/experiments/$DOMAIN/$EXP_NAME"
   $CYCLE_CMD "$cd/experiment_$EXP_NAME.yaml"
 }

@@ -19,7 +19,7 @@
 #   --case NAME            preset in cases/NAME.env                     (or --cycle)
 #   --cycle "START END"    explicit period, YYYY-MM-DDTHH; set DOMAIN with --env
 #   --control blocks|pca   analysis control vector                     [blocks]
-#   --env "K=V K=V"        extra container settings: SIGMA_B NMODES CORR_LENGTH EOF_FILE HOLDOUT
+#   --env "K=V K=V"        extra container settings: SIGMA_B NMODES CORR_LENGTH LATENT_SEA_WEIGHT EOF_FILE HOLDOUT
 #                          LEADS VERIFY EXP_NAME ASOS_SKIP_SYNC ...; also SYNC_NPZ=1 (copy forecast
 #                          npz to S3) and FIGS=0 (skip make_slide_figs)
 #   --bundle-s3 URI        wxdas bundle: a .tar/.tar.gz or a prefix     [s3://mantari-cast1/wxdas_df24c0f.tar]

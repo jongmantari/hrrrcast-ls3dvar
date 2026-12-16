@@ -29,6 +29,12 @@ Hybrid (HybridControlRuntime, one flat control vector):
     x(v)  = x_b + [D(z) - D(z_b)] + sum_i e_{c_i} * sigma_i * G_{L_i}(v_i)
     Jb    = 1/2 |v|^2
 
+Optional latent land/sea weight (latent_weight, (1, H, W, C)): the decoded latent increment is
+scaled per grid point and channel,  x = x_b + W * [D(z) - D(z_b)] + blocks,  with
+W = s + (1 - s) * smooth(land) on the chosen channels (s = latent_sea_weight) and 1 elsewhere.
+s = 1 (default) is off. It damps latent increments over open water, where surface obs can't
+constrain them, while keeping them over land and near the coast.
+
 blocks: list of (channel_index, sigma_normalized, corr_length_cells, name[, mask]).
 Each block is a variance-preserving Gaussian-correlated field on the model grid added
 to one channel (e.g. PRES, T2M, D2M, U10, V10, REFC). Optional mask (H, W) in [0, 1]
@@ -108,6 +114,27 @@ def gaussian_smooth(v, k1):
     return tf.transpose(f, [3, 1, 2, 0])
 
 
+def latent_weight_field(land, sea_weight, taper_cells, channels, n_channels):
+    """(1, H, W, C) weight on the decoded latent increment: s + (1 - s) * smooth(land) on
+    `channels`, 1 on the other channels. land: (H, W) in [0, 1]; taper_cells: Gaussian std
+    [model cells] that softens the coast. None when sea_weight >= 1 (off)."""
+    s = float(sea_weight)
+    if s >= 1.0 or not channels:
+        return None
+    land = np.clip(np.asarray(land, np.float32), 0.0, 1.0)
+    if taper_cells and taper_cells > 0:
+        r = int(np.ceil(3 * taper_cells))
+        x = np.arange(-r, r + 1, dtype=np.float64)
+        k = np.exp(-0.5 * (x / taper_cells) ** 2)
+        k = (k / k.sum()).astype(np.float32)               # sum 1: keeps 0..1 range
+        land = gaussian_smooth(tf.constant(land[None, :, :, None]), k).numpy()[0, :, :, 0]
+    w2 = s + (1.0 - s) * np.clip(land, 0.0, 1.0)
+    w = np.ones((1,) + land.shape + (int(n_channels),), np.float32)
+    for c in channels:
+        w[0, :, :, int(c)] = w2
+    return w
+
+
 # ----------------------------------------------------------------------------
 # structured latent B
 # ----------------------------------------------------------------------------
@@ -161,28 +188,44 @@ class LatentBMatrix:
 class ControlSpaceRuntime:
     """v -> z = z_b + sigma_b * B^(1/2) v -> x(z). Drop-in for the solver (latent only)."""
 
-    def __init__(self, base_runtime, bmat, latent_b, sigma_b):
+    def __init__(self, base_runtime, bmat, latent_b, sigma_b, latent_weight=None, x_b=None):
         self.base = base_runtime
         self.bmat = bmat
         self.latent_b = tf.convert_to_tensor(latent_b, tf.float32)
         self.sigma_b = float(sigma_b)
+        self.latent_weight, self.x_b = _weight_setup(base_runtime, latent_weight, x_b)
 
     def to_latent(self, v):
         v = tf.convert_to_tensor(v, tf.float32)
         return self.latent_b + self.sigma_b * self.bmat.sqrt_apply(v)
 
     def forecast_only(self, v, state):
-        return self.base.analysis_state(self.to_latent(v), state)
+        x = self.base.analysis_state(self.to_latent(v), state)
+        return _weighted(x, self.x_b, self.latent_weight)
 
     analysis_state = forecast_only
+
+
+def _weight_setup(base, latent_weight, x_b):
+    if latent_weight is None:
+        return None, None
+    xb = x_b if x_b is not None else getattr(base, "x_b", None)
+    if xb is None:
+        raise ValueError("latent_weight needs x_b (the decoded background)")
+    return tf.constant(np.asarray(latent_weight, np.float32)), tf.convert_to_tensor(xb, tf.float32)
+
+
+def _weighted(x, x_b, w):
+    return x if w is None else x_b + w * (x - x_b)
 
 
 class HybridControlRuntime:
     """Latent (structured B) + state-space blocks in one flat control vector; see module doc."""
 
     def __init__(self, base_runtime, bmat, latent_b, sigma_b, blocks,
-                 grid_shape, n_channels):
+                 grid_shape, n_channels, latent_weight=None, x_b=None):
         self.base = base_runtime
+        self.latent_weight, self.x_b = _weight_setup(base_runtime, latent_weight, x_b)
         self.bmat = bmat
         self.latent_b = tf.convert_to_tensor(latent_b, tf.float32)
         self.sigma_b = float(sigma_b)
@@ -231,6 +274,8 @@ class HybridControlRuntime:
 
     def forecast_only(self, v, state):
         x = self.base.analysis_state(self.to_latent(v), state)
+        if self.n_z:
+            x = _weighted(x, self.x_b, self.latent_weight)
         return x + self.block_increment(v) if self.blocks else x
 
     analysis_state = forecast_only

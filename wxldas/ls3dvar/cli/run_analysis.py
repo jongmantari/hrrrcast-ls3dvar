@@ -106,7 +106,7 @@ from ls3dvar.hrrrcast.channels import (  # noqa: E402
     channel_names, resolve_name, ChannelStats, grid_rotation, unit_of,
 )
 from ls3dvar.analysis.bmatrix import (  # noqa: E402
-    LatentBMatrix, ControlSpaceRuntime, HybridControlRuntime,
+    LatentBMatrix, ControlSpaceRuntime, HybridControlRuntime, latent_weight_field,
 )
 from ls3dvar.obs.operators import (  # noqa: E402
     PRES_CHANNEL, PRES_STD, PRES_MEAN, T2M_CHANNEL, T2M_STD, D2M_CHANNEL, D2M_STD,
@@ -169,8 +169,10 @@ CONFIG_ARGS = {
     "ps_sigma": "ps_sigma", "ps_corr_length": "ps_corr_length", "near_radius": "near_radius",
     "stop_rel_dj": "stop_rel", "stop_window": "stop_window", "stop_reduction": "stop_reduction",
     "eof_file": "eof_file", "eof_save": "eof_save",
+    "latent_sea_weight": "latent_sea_weight", "latent_taper": "latent_taper",
+    "latent_mask_vars": "latent_mask_vars",
 }
-LIST_ARGS = {"corr_length", "sigma_b", "ps_corr_length"}
+LIST_ARGS = {"corr_length", "sigma_b", "ps_corr_length", "latent_mask_vars"}
 
 
 def block_spec(b):
@@ -287,6 +289,13 @@ def main():
     ap.add_argument("--eof-file", default=None,
                     help="pca: load a fixed EOF basis (npz E, lam) instead of this cycle's")
     ap.add_argument("--eof-save", default=None, help="pca: save this cycle's EOFs to this npz")
+    ap.add_argument("--latent-sea-weight", type=float, default=1.0,
+                    help="pca: weight of the decoded latent increment over open water on "
+                         "--latent-mask-vars (1 = off, 0 = land only); see bmatrix.latent_weight_field")
+    ap.add_argument("--latent-taper", type=float, default=10.0,
+                    help="pca: coast taper of that weight, Gaussian std [model cells]")
+    ap.add_argument("--latent-mask-vars", nargs="+", default=["T2M", "D2M", "U10", "V10"],
+                    help="pca: channels the sea weight applies to, or 'all'")
     ap.add_argument("--ps-sigma", type=float, default=0.0,
                     help="PRES background error std [Pa] for the hybrid PRES block (0 = off)")
     ap.add_argument("--config", default=None,
@@ -718,6 +727,24 @@ def main():
             sd_, un_ = 1.0, "sigma"
         TRUTH_VARS.append((key, names.index(nm), sd_, un_))
 
+    lat_w = None
+    if args.control == "pca" and args.latent_sea_weight < 1.0:
+        if land is None:
+            raise SystemExit("--latent-sea-weight needs LAND_raw in the hrrr npz")
+        mv = [str(v).upper() for v in args.latent_mask_vars]
+        if mv == ["ALL"]:
+            chans = list(range(x_b.shape[-1]))
+        else:
+            unknown = [v for v in mv if v not in BLOCK_STD]
+            if unknown:
+                raise SystemExit(f"--latent-mask-vars: unknown channel(s) {unknown}")
+            chans = [BLOCK_STD[v][0] for v in mv]
+        lat_w = latent_weight_field(land, args.latent_sea_weight, args.latent_taper,
+                                    chans, x_b.shape[-1])
+        banner(f"LATENT SEA WEIGHT {args.latent_sea_weight:g} on {', '.join(mv)}  "
+               f"(coast taper {args.latent_taper:g} cells ~{args.latent_taper * dx_km:.0f} km)")
+    wtag = f"_sw{args.latent_sea_weight:g}" if lat_w is not None else ""
+
     bmats = {}
     combos = [(L, sb, Lps) for L in lengths for sb in sigmas for Lps in ps_lengths]
 
@@ -736,20 +763,21 @@ def main():
             if args.ps_sigma > 0:
                 blocks.append((PRES_CHANNEL, args.ps_sigma / PRES_STD, Lps, "PRES"))
             cs = HybridControlRuntime(runtime, bmat, latent_b, sigma_b, blocks,
-                                      x_b.shape[1:3], x_b.shape[-1])
+                                      x_b.shape[1:3], x_b.shape[-1],
+                                      latent_weight=lat_w if bmat is not None else None)
             ctrl_b = tf.zeros(cs.control_shape, tf.float32)
             std_of = lambda n: BLOCK_STD[n.split("@")[0]][1]
             btag = "_".join(f"{n.replace('@', '-')}{sg * std_of(n):g}L{Lb:g}"
                             for _, sg, Lb, n, *_ in blocks)
-            tag = (f"pca_L{L:g}_sb{sigma_b:g}_" if bmat is not None else "") + btag
+            tag = (f"pca_L{L:g}_sb{sigma_b:g}{wtag}_" if bmat is not None else "") + btag
             print(f"\nHYBRID: latent block={cs.n_z:,}  state blocks={len(blocks)} x {cs.n_blk:,}")
             for _, sg, Lb, n, *_ in blocks:
                 print(f"  {n:10s} sigma={sg * std_of(n):g} {unit_of(resolve_name(names, n.split('@')[0]))}  "
                       f"L={Lb:g} cells (~{Lb * dx_km:.0f} km)")
         elif args.control == "pca":
-            cs = ControlSpaceRuntime(runtime, bmat, latent_b, sigma_b)
+            cs = ControlSpaceRuntime(runtime, bmat, latent_b, sigma_b, latent_weight=lat_w)
             ctrl_b = tf.zeros(bmat.control_shape, tf.float32)
-            tag = f"pca_L{L:g}_sb{sigma_b:g}"
+            tag = f"pca_L{L:g}_sb{sigma_b:g}{wtag}"
         else:
             cs = runtime
             ctrl_b = latent_b
