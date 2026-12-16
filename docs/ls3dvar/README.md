@@ -1,0 +1,60 @@
+# LS-3DVar with HRRRCast: documentation
+
+LS-3DVar is a variational data assimilation system that runs inside HRRRCast, Mantari's AI
+forecast model of the 3-km HRRR. It assimilates surface stations (ASOS, and optionally Tempest and
+Grenade) and MRMS radar reflectivity into a HRRRCast background, then runs HRRRCast forecasts from
+the analysis and verifies them. Everything here runs on one NVIDIA GPU, in a Docker container or on an
+AWS GPU instance.
+
+These pages go from "run it" down to "how each module works". Read them in order the first time.
+
+| Page | Level | What it covers |
+|---|---|---|
+| [01_quickstart.md](01_quickstart.md) | 0: run it | Requirements, getting the image and weights, running the Florida panhandle case, reading the results |
+| [02_inputs.md](02_inputs.md) | 1: inputs | Every input file, how each one is made, the data folder layout, adding a new domain or case |
+| [03_cycling.md](03_cycling.md) | 2: cycling | What `run.sh case` / `cycle` actually runs: the entrypoint, `run_cycles`, the per-cycle steps, every output file, resume, settings |
+| 04_analysis.md (next) | 3: analysis | `ls3dvar.cli.run_analysis` step by step: encoder, observations and QC, B (blocks, hybrid PCA), solver, diagnostics |
+| 05_modules.md (next) | 4: modules | One section per package: `hrrrcast/`, `obs/`, `analysis/`, `workflow/`, `cli/`, `tools/`, `tests/` |
+
+Other documents:
+
+| File | Topic |
+|---|---|
+| [../../docker/README.md](../../docker/README.md) | Container settings reference (environment variables) |
+| [../../aws/ls3dvar/README.md](../../aws/ls3dvar/README.md) | Running a case on AWS with `aws/ls3dvar/launch.sh` |
+| [../subdomain.md](../subdomain.md) | Running HRRRCast on a cropped domain: size rule, halo, measured cost |
+| [../../wxldas/ls3dvar/README.md](../../wxldas/ls3dvar/README.md) | The `ls3dvar` package: origin, control vectors, parity tools |
+
+## The system in one picture
+
+```
+            stage (HRRR + GFS)   mrms (radar)   asos (stations)
+                    |                 |               |
+                    v                 v               v
+        reference/hrrr_ana/     mrms/<domain>/    ioda/asos/<domain>/
+                    |                 |               |
+                    |                 |        obsdb (per-cycle obs files)
+                    |                 |               |
+                    v                 v               v
+   for each hour H:  background (HRRRCast F01) --> analysis (LS-3DVar) --> forecasts F01..F03
+                         ^                                |                       |
+                         +-------- next hour's background +                       v
+                                                                      verification vs stations
+                                                                      and vs the HRRR analysis
+```
+
+## Words used throughout
+
+| Term | Meaning |
+|---|---|
+| Domain | A cropped HRRR region, e.g. `fl_panhandle` (267 x 247 cells of 3 km). Defined in `domains/<name>.env` |
+| Case | A named run preset: domain, period, hold-out, leads. Defined in `cases/<name>.env` |
+| Cycle | One analysis hour `H`, written `YYYYMMDDTHHZ` (e.g. `20261124T12Z`) |
+| Reference | HRRR analysis at each hour, converted to HRRRCast input (`hrrr_*.npz`) plus GFS forcing (`gfs_*.npz`). Used to start the first background and as "truth" in verification |
+| Background (bg, x_b) | The 1-h HRRRCast forecast valid at `H`: from the reference at `H-1` for the first cycle, from the previous analysis after that |
+| Analysis (an, x_a) | The background corrected by the observations at `H` |
+| Latent state (z) | HRRRCast's internal state: 256 channels on a grid 8 times coarser than the model grid |
+| Blocks | Analysis increments on six surface fields directly on the model grid (`CONTROL=blocks`) |
+| Hybrid | Blocks plus a latent increment through HRRRCast's decoder (`CONTROL=pca`) |
+| Hold-out | Stations never assimilated (e.g. `HOLDOUT=0/5`: one in five), used only to score the analysis |
+| IODA | The JEDI observation file format (NetCDF4 groups `MetaData`, `ObsValue`, ...) |

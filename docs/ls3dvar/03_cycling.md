@@ -1,0 +1,264 @@
+# 03. Cycling: what `run.sh case` and `run.sh cycle` run
+
+This page follows one command from the shell down to the Python modules, and lists every file a
+cycle writes. The analysis itself (`ls3dvar.cli.run_analysis`) is the subject of 04_analysis.md.
+
+## 1. The call chain
+
+```
+./run.sh case fl_panhandle_20261124                        host: wxdas/run.sh (or docker/run.sh)
+  docker run --gpus all  -v DATA_DIR:/data  -v MODELS_DIR:/models  -e CONTROL ... hrrrcast-ls3dvar
+    docker/entrypoint.sh case fl_panhandle_20261124        container, as your uid
+      read cases/fl_panhandle_20261124.env                 DOMAIN, START, END, HOLDOUT, LEADS, VERIFY
+      source domains/fl_panhandle.env                      SUB_BBOX, SUB_HALO, ASOS_NETWORKS
+      link /models/* -> /opt/hrrrcast/net-diffusion/
+      do_cycle START END
+        stage, mrms, asos, obsdb  (skipped with SKIP_PREP=1; see 02_inputs.md)
+        render docker/config/analysis.template.yaml   -> /data/runs/<domain>/config/analysis_<exp>.yaml
+        render docker/config/experiment.template.yaml -> /data/runs/<domain>/config/experiment_<exp>.yaml
+        python -m ls3dvar.cli.run_cycles run experiment_<exp>.yaml
+          for each hour H in START..END:
+            background   python -m ls3dvar.cli.make_forecast_background   (or a copy of the previous F01)
+            analysis     python -m ls3dvar.cli.run_analysis --config <H>/config.yaml
+            forecasts    python -m ls3dvar.cli.make_forecast_background   (from an and from bg)
+            verification python -m ls3dvar.cli.verify_state               (lead 0, 1, 2, 3)
+          summary tables
+```
+
+Each step is a separate Python process, started by `ls3dvar.workflow.core.Steps.run`, with its own
+log file, a timeout and retries (the whole process group is stopped on timeout). A step counts as done
+when its output file exists and is not empty; that is what resume relies on (section 5).
+
+`run.sh cycle START END` is the same without the case file: the domain, hold-out and leads come from
+the environment (`DOMAIN=fl_panhandle HOLDOUT=0/5 ./run.sh cycle 2026-11-24T12 2026-11-24T15`), and
+the experiment is named `<domain>_<START>` unless `EXP_NAME` is set.
+
+## 2. The two settings files
+
+`do_cycle` fills `${UPPER_CASE}` placeholders in two templates from the environment and writes the
+results to `runs/<domain>/config/`. The run reads only these rendered files, so they are the exact record
+of what ran. To change a setting that has no environment variable, edit the template (it is in the
+mounted source) and run again under a new `EXP_NAME`.
+
+### experiment_<exp>.yaml (read by `run_cycles`)
+
+| Section | Keys that matter | Set from |
+|---|---|---|
+| `experiment` | `name`, `start`, `end`, `output_dir` (`/data/experiments/<domain>`), `resume: true` | `EXP_NAME`, `START`, `END` |
+| `paths` | `reference_dir` (`runs/<domain>/reference/hrrr_ana`), `obsdb_root` (`obsdb/<domain>`) | `DOMAIN` |
+| `background` | `first_cycle: reference_forecast`, `source: cycled`, `lead: 1`, `blend.enabled: false` | template |
+| `observations` | `types` (the folders found under `obsdb/<domain>/`), `holdout_stations` | `HOLDOUT` |
+| `analysis` | `base_config` (the analysis yaml), `truth: true` (score against the HRRR analysis) | |
+| `forecast` | `leads`, `from: [an, bg]` | `LEADS` |
+| `verification` | `enabled`, `qc: true` | `VERIFY` |
+| `runtime` | `step_timeout: 900`, `analysis_timeout: 1800` (s), `retries: 3`, `retry_wait: 20` | template |
+| `prep`, `post`, `push` | all off (the entrypoint stages inputs itself) | template |
+
+The full list of keys with comments: `wxldas/ls3dvar/configs/experiment_example.yaml`.
+
+### analysis_<exp>.yaml (read by `run_analysis`, once per cycle)
+
+| Section | What it sets |
+|---|---|
+| `forecast_engine`, `normalize_stats_nc` | weights (`/models/model.keras`, `/models/normalize-stats.nc`), diffusion on, 1 member |
+| `observations` | assimilated variables (T2M, D2M, station pressure, U10, V10), nearest-cell interpolation, grid wind rotation, pressure height correction, the 30-minute time window |
+| `ls3dvar.control_vector` | `blocks` or `pca` (`CONTROL`) |
+| `ls3dvar.blocks` | the six surface blocks: variable, `sigma` (background error, physical units), `L` (length scale, model cells of 3 km), `mask` (`land` or `none`) |
+| `ls3dvar.nmodes`, `corr_length`, `sigma_b`, `eof_file`, `eof_save`, `latent_sea_weight`, `latent_taper`, `latent_mask_vars` | hybrid only (`NMODES`, `CORR_LENGTH`, `SIGMA_B`, `EOF_FILE`, `EOF_SAVE`, `LATENT_SEA_WEIGHT`, `LATENT_TAPER`) |
+| `ls3dvar.observation_errors`, `minimum_observation_error` | observation error per variable (K, K, Pa, m/s, m/s) |
+| `ls3dvar.obs_qc`, `observation_filter` | buddy check, network check, error scaling per network, innovation thresholds |
+| `ls3dvar.pseudo_obs`, `refc_source` | MRMS REFC as pseudo-observations: superob box 2 cells, error 3 dBZ, field `refc_t_mean` from `mrms/<domain>` |
+| `ls3dvar.max_iterations`, `outer_loops`, `stop_rel_dj` | solver limits (40 iterations, 1 outer loop, stop when J improves less than 0.5% over 5 evaluations) |
+| `outputs` | which npz and diagnostics files to write |
+
+The current values, with the reason for each, are in `docker/config/analysis.template.yaml`.
+
+**Per cycle**, `run_cycles` copies the analysis yaml to `<exp>/<cycle>/config.yaml` and sets
+`hrrr_npz` (the background), `gfs_npz`, the observation folders of that cycle
+(`observations.providers`), `outputs.directory` (`<exp>/<cycle>/ls3dvar`) and the hold-out.
+
+## 3. One cycle, step by step
+
+For hour `H` (folder `<exp>/<cycle>/`):
+
+### 3.1 Background: `background.npz`
+
+| Case | What happens |
+|---|---|
+| First cycle (`background.first_cycle: reference_forecast`) | `make_forecast_background --hrrr-npz <ref>/<H-1>/hrrr_*.npz --gfs-npz <ref>/<H-1>/gfs_*.npz --lead 1 --out background.npz`: a 1-h HRRRCast forecast from the HRRR analysis at `H-1`. About 2 minutes, most of it loading the model |
+| Later cycles (`source: cycled`) | copy of `<H-1>/fcst_an_f01.npz`, the 1-h forecast from the previous analysis (made in step 3.3) |
+| Previous F01 missing (e.g. a single later cycle) | falls back to the cold start above and logs `(no ...: cold start instead of cycling)` |
+| `source: forecast_dir` | `<forecast_dir>/<H-L>/fcst_fLL.npz` from `run_forecasts.py` (not used by the container) |
+
+The log line says which one ran: `[bg] cold start: F01 from reference HRRR analysis 20261124T11Z` or
+`[bg] cycled: F01 from analysis 20261124T12Z`.
+
+Optional **blend** (`background.blend.enabled`, off): nudges the large scales of the background toward
+GFS (`ls3dvar.cli.large_scale_blend`), keeping the raw background as `background_raw.npz`.
+
+### 3.2 Analysis: `analysis.npz`
+
+`python -m ls3dvar.cli.run_analysis --config config.yaml --truth-npz <ref>/<H>/hrrr_*.npz --analysis-out
+analysis.npz`, log `analysis.log`. In order, it:
+
+1. loads the background and HRRRCast, and encodes the background to the latent state z_b,
+2. reads the observations of `H`, applies QC, splits off the held-out stations,
+3. turns MRMS reflectivity into pseudo-observations (superobs over boxes of 2 cells, about 6 km),
+4. builds B (blocks, or hybrid PCA + blocks) and minimizes the cost function with L-BFGS,
+5. writes the analysis, diagnostics and the per-observation O-B / O-A file.
+
+What to look for in the log, in order:
+
+```
+after QC: 176 ... station hold-out 0/5: 29 stations never assimilated        how many obs went in
+STRUCTURED B: nmodes=65 of C=256 (variance kept 99.4%) ...                    hybrid only
+HYBRID: latent block=68,510  state blocks=6 x 65,949                          size of the control vector (0 latent = blocks)
+ITER=001 J= ... Jb= ... Jt2m= ... Jpo_REFC= ...                               one line per iteration
+EARLY STOP: stall, best J improved 0.446% over the last 5 evaluations         normal stop
+t2m  assimilated: 1.0433 -> 0.9736 (+6.68%)   held-out: 1.1660 -> 1.1368      O-B -> O-A rms
+latent increment rms = ...   state increment rms = ...                        size of the correction
+vs TRUTH  rms(bg-truth) -> rms(an-truth) [all | near obs | far-land | far-sea]   against the HRRR analysis
+```
+
+The analysis takes about 2.5 minutes on the laptop; the iterations themselves about 30 seconds.
+
+### 3.3 Forecasts: `fcst_an_fLL.npz`, `fcst_bg_fLL.npz`
+
+`make_forecast_background --hrrr-npz analysis.npz --gfs-npz <ref>/<H>/gfs_*.npz --lead 1 2 3 --out
+fcst_an_f{lead:02d}.npz`, and the same from `background.npz`. The forecast from the background is
+the "no DA" comparison: both start at `H` from the same model, one with and one without this cycle's
+observations. `fcst_an_f01.npz` is also the next cycle's background. About 2.5 to 4 minutes each.
+
+### 3.4 Verification: rows in `verification.csv`
+
+`python -m ls3dvar.cli.verify_state` once per lead (0 and each forecast lead), comparing:
+
+- **against observations**: the obs database of the valid time, interpolated the same way as in the
+  analysis, with QC (`--qc`); `n`, `bias` = mean(model - obs), `rms`.
+- **against the HRRR analysis** (`truth_all`, `truth_land`, `truth_sea`): RMS over the whole grid, in
+  physical units, when the reference at the valid time exists.
+
+States: `an` and `bg` (and `raw` with a blend). With a hold-out, every call is repeated with
+`--subset heldout` into `verification_heldout.csv`. A `.verified` file marks the cycle as done.
+
+## 4. Files of an experiment
+
+```
+experiments/<domain>/<exp>/
+  run.log                       console output of the whole run, with the summary tables at the end
+  progress.json                 current cycle and step (used by `run_cycles status`)
+  experiment.yaml               copy of the experiment settings
+  base_config.yaml              the analysis settings as run (before the per-cycle edits)
+  experiment_resolved.json      all settings after defaults (compared on resume)
+  code_version.txt              code name, git commit, deterministic flag (compared on resume)
+  verification.csv              one row per cycle, lead, state (an/bg) and variable
+  verification_heldout.csv      the same, held-out stations only
+  20261124T12Z/
+    background.npz              x_b (HRRRCast input format, valid at H)
+    background.log
+    config.yaml                 the analysis settings of this cycle
+    analysis.npz                x_a (same format)
+    analysis.log
+    ls3dvar/<tag>/              solver output; <tag> names the B, e.g.
+                                T2M-land0.4L10_..._REFC15L2 (blocks), pca_L1_sb5_T2M-... (hybrid)
+      obs_diag_<cycle>.nc/.csv  every station report: ObsValue, ObsError, hofx0 = H(x_b), hofx1 = H(x_a),
+                                ombg, oman, EffectiveQC (0 assimilated, 1 held out, 2 blacklist,
+                                3 network check, 4 buddy check, 5 innovation check)
+      refc_diag_<cycle>.nc      MRMS pseudo-observation tiles: O-B, O-A
+      analysis_t2m_d2m_ps.npz   analysis and solver outputs
+      increment_t2m_d2m_ps.npz  x_a - x_b with x_b and x_a
+    fcst_an_f01.npz ... f03     forecasts from the analysis
+    fcst_bg_f01.npz ... f03     forecasts from the background
+    fcst_an.log, fcst_bg.log
+    verify.log, verify_heldout.log
+    .verified
+```
+
+The npz files are large (the full model state). `obs_diag_*.nc`, the two csv files and `run.log` are
+the small ones to keep or share.
+
+## 5. Resume
+
+Running the same experiment again (same `EXP_NAME`) continues it: every step whose output file already
+exists and is non-empty is skipped, and verification is skipped for cycles with `.verified`. This makes
+it safe to rerun after a crash or a timeout, or to extend `END`.
+
+Before resuming, `run_cycles` compares the new settings with `experiment_resolved.json` and the code
+version with `code_version.txt`, and refuses to continue if they differ (only `start`, `end`, `resume`
+and the `runtime`, `prep`, `post`, `push` sections may change). Two consequences:
+
+- **Use a new `EXP_NAME` for every variant** (another `CONTROL`, `SIGMA_B`, hold-out, ...).
+- Inside the container the code version reads `ls3dvar nogit` (the image has no `.git`), so changing
+  the **code** under the same experiment name is not detected. Use a new name after a code change.
+
+To start an experiment over, delete its folder. To force a resume despite the check, call `run_cycles`
+yourself with `--force` (section 7).
+
+## 6. Settings reference
+
+The environment variables that change a run (pass them before `./run.sh`):
+
+| Variable | Default | Effect |
+|---|---|---|
+| `DOMAIN` | `socal`, or the case's | which `domains/<name>.env` |
+| `EXP_NAME` | `<case>_<control>` or `<domain>_<START>` | experiment folder name |
+| `START`, `END` | the case's | override the period (`case` only) |
+| `HOLDOUT` | case's, else `null` | `k/n`: withhold stations with `crc32(station id) % n == k`; `null`: assimilate all |
+| `LEADS` | `[1, 2, 3]` | forecast leads in hours |
+| `VERIFY` | `true` | `false`: no forecasts, no verification, inputs only to `END` |
+| `SKIP_PREP` | unset | `1`: don't stage inputs, use what's in the data folder |
+| `ASOS_SKIP_SYNC` | unset | `1`: don't refresh the IEM mirror |
+| `CONTROL` | `blocks` | `blocks` or `pca` (hybrid) |
+| `SIGMA_B` | `5.0` | hybrid latent scale |
+| `NMODES` | `65` | hybrid: channel EOFs kept, of 256 |
+| `CORR_LENGTH` | `1.0` | hybrid: latent correlation length, latent cells (24 km) |
+| `LATENT_SEA_WEIGHT`, `LATENT_TAPER` | `1.0` (off), `10` | hybrid: damp the latent increment over open water; coast taper in model cells |
+| `EOF_FILE`, `EOF_SAVE` | `null` | hybrid: load / save a fixed EOF basis (path under `/data`) |
+| `DOCKER_ARGS` | unset | extra `docker run` options, e.g. the source mounts |
+| `DATA_DIR`, `MODELS_DIR`, `IMAGE` | | data folder, weights folder, image tag |
+
+All of them, with the less common ones: [../../docker/README.md](../../docker/README.md).
+
+The hold-out rule (`k/n`) is deterministic per station, so the same stations are withheld in every
+cycle and every experiment with the same `HOLDOUT`. That's what makes held-out scores comparable between
+experiments.
+
+## 7. Running `run_cycles` directly
+
+The entrypoint passes anything it doesn't know to the shell, so any module can run in the container:
+
+```bash
+E=/data/runs/fl_panhandle/config/experiment_fl_panhandle_20261124_pca.yaml
+DATA_DIR=./ls3dvar-fl ./run.sh python -m ls3dvar.cli.run_cycles check   $E   # inputs per hour, GPU free?
+DATA_DIR=./ls3dvar-fl ./run.sh python -m ls3dvar.cli.run_cycles run     $E --force
+DATA_DIR=./ls3dvar-fl ./run.sh python -m ls3dvar.cli.run_cycles results $E   # summary tables
+DATA_DIR=./ls3dvar-fl ./run.sh shell                                          # a bash shell inside
+```
+
+`status`, `tail` and `stop` exist too, but `run.sh` starts a new container for each call, so they only
+work from a shell inside the container that is running the experiment (`docker exec -it <container>
+bash`). `run --detach` is likewise only useful inside a long-lived container.
+
+**One analysis by hand**, e.g. to try a setting on one cycle without a new experiment:
+
+```bash
+C=/data/experiments/fl_panhandle/fl_panhandle_20261124_blocks/20261124T13Z
+DATA_DIR=./ls3dvar-fl ./run.sh python -m ls3dvar.cli.run_analysis --config $C/config.yaml \
+    --control pca --sigma-b 5 --analysis-out /tmp/an_test.npz
+```
+
+Command-line flags override the yaml; `run_analysis --help` lists them. The solver output goes to
+`$C/ls3dvar/<tag>/` with the tag of the new settings, next to the original.
+
+## 8. When something fails
+
+| Symptom | Cause and fix |
+|---|---|
+| `failed to connect to the docker API` | Docker daemon not running: `sudo service docker start` (WSL) |
+| `missing reference .../<cycle>` | that hour wasn't staged: run without `SKIP_PREP`, or `run.sh stage` for it |
+| `no staged npz for ... (run 'stage' first)` | `mrms`, `asos` or `obsdb` ran before `stage` |
+| `refuses to continue` / setting differences listed at start | resume check: use a new `EXP_NAME`, or delete the experiment folder |
+| `bmatrix: blocks only` in `check`, or `control_vector pca is not available` | the current source isn't mounted: set `DOCKER_ARGS` (01_quickstart.md step 3) |
+| ASOS `FAIL ... SSLError` / `Connection reset` for a few stations | IEM rate limiting; harmless unless most stations fail |
+| A step times out | `runtime.step_timeout` / `analysis_timeout` in the experiment template; the step is retried 3 times |
+| Analysis iterations much slower than about 1 s each | GPU busy or throttling: check `nvidia-smi` during the run |
