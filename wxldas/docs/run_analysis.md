@@ -1,0 +1,175 @@
+# run_analysis: one LS-3DVar analysis, step by step
+
+`python -m ls3dvar.cli.run_analysis --config CONFIG.yaml [flags]` computes one analysis: it reads a
+background npz and the observations of one hour, minimizes the cost function, and writes the analysis
+and its diagnostics. `run_cycles` calls it once per cycle as
+
+```bash
+python -m ls3dvar.cli.run_analysis --config <exp>/<cycle>/config.yaml \
+    --truth-npz <reference>/<cycle>/hrrr_<tag>.npz --analysis-out <exp>/<cycle>/analysis.npz
+```
+
+Almost everything happens in `main()` (`cli/run_analysis.py`, about 700 lines). This page follows it
+in order. Line numbers are approximate and refer to the current source.
+
+## 0. Settings (lines 261 to 345)
+
+1. `argparse` defines every flag (`--help` lists them). The important ones and their yaml keys under
+   `ls3dvar:`:
+
+   | Flag | yaml key | Default | Meaning |
+   |---|---|---|---|
+   | `--control` | `control_vector` | `latent` | `latent`, `pca` (hybrid with blocks), `blocks` (`ps` = old alias) |
+   | `--block CH:SIGMA:L[:land]` (repeatable) | `blocks` (list of `{var, sigma, L, mask}`) | none | state blocks |
+   | `--sigma-b` (list) | `sigma_b` | | latent scale; several values = a sweep, one analysis each |
+   | `--nmodes`, `--corr-length` (list) | `nmodes`, `corr_length` | 65, 2.0 | latent B |
+   | `--eof-file`, `--eof-save` | `eof_file`, `eof_save` | | fixed EOF basis |
+   | `--latent-sea-weight`, `--latent-taper`, `--latent-mask-vars` | same names | 1.0, 10, T2M D2M U10 V10 | latent weight over open water |
+   | `--outer`, `--maxiter` | `outer_loops`, `max_iterations` | 2, 40 | solver |
+   | `--stop-rel`, `--stop-window`, `--stop-reduction` | `stop_rel_dj`, `stop_window`, `stop_reduction` | off, 5, off | early stops |
+   | `--holdout-stations k/K` | `holdout_stations` | | station hold-out (overrides the two below) |
+   | `--fold k/K`, `--holdout FRACTION`, `--seed` | `fold`, `holdout`, `seed` | , 0.2, 0 | location hold-out (older modes) |
+   | `--pseudo-obs CH:ERROR[:FLOOR]` | `pseudo_obs.channels` | | superobs from the reference or MRMS |
+   | `--pseudo-box` | `pseudo_obs.box` | 8 | superob tile size, model cells |
+   | `--refc-source`, `--mrms-dir`, `--mrms-field` | `refc_source.{source, dir, field}` | truth | where REFC comes from |
+   | `--insert CH`, `--insert-weight` | `insert.{channels, weight}` | | overwrite channels after the solve |
+   | `--ps-sigma`, `--ps-corr-length` | `ps_sigma`, `ps_corr_length` | 0, 10 | old PRES block option |
+   | `--truth-npz` | | | reference at the analysis time (scores against it, and REFC source "truth") |
+   | `--near-radius` | `near_radius` | 10 | cells: "near obs" region of the truth scores |
+   | `--analysis-out` | | | also copy the analysis (and diagnostics) here |
+   | `--config` | | `$MANTARI_CONFIG` or `paths.DEFAULT_CONFIG` | the yaml |
+
+2. `apply_config_defaults(ap, args, cfg)` fills every flag **not given on the command line** from
+   `cfg["ls3dvar"]` (map in `CONFIG_ARGS`; `block_spec` turns a yaml block into the `CH:SIGMA:L[:land]`
+   string). So the yaml sets the defaults and the command line wins. It prints `run settings: ...`.
+3. `outputs.directory` (set per cycle by `run_cycles` to `<cycle>/ls3dvar`) is created.
+
+## 1. Background and latent state (lines 346 to 364)
+
+```python
+hrrr, gfs = np.load(cfg["hrrr_npz"]), np.load(cfg["gfs_npz"])
+X, x_b = build_analysis_input(hrrr, gfs, lead_hour=1, diffusion_step=0)      # hrrrcast/analysis_input.py
+model = tf.keras.models.load_model(model_path, custom_objects=CUSTOM_OBJECTS)  # HRRRCast's custom layers from src/resnet.py
+latent_b, state = extract_latent(model, X)                                   # hrrrcast/latent.py
+runtime = AnalysisStateRuntimeTF(model, x_b, latent_b, state)                # analysis/state_map.py
+```
+
+`hrrr_npz` is the **background** (not an HRRR analysis): `run_cycles` points it at `background.npz`. Two
+checks follow (`ANALYSIS-STATE RUNTIME CHECKS` in the log): `anchor_error` must be 0 and
+`gradient_norm` above 0, otherwise the run stops with exit code 2.
+
+## 2. Observations, operators, QC (lines 365 to 505)
+
+1. `load_observations(cfg)` ([obs.md](obs.md#pipelinepy)): read, time window, per variable, grid indices.
+2. Height corrections: `OROG_raw` from the npz; `observations.pressure_height_correction` turns on the
+   hydrostatic pressure correction, `temperature_height_correction` the T2M/D2M lapse correction. The local
+   `height_operator(...)` builds the corrected operator for an exact list of observations (the
+   corrections depend on each station's `dz`, so the operator is rebuilt whenever the list changes).
+3. Winds: `channels.channel_names`, `ChannelStats`, `resolve_name("U10")`; `grid_rotation(lats, lons)`.
+   With `wind_rotation: auto` it computes the wind O-B rms both ways (winds as grid-relative and rotated,
+   or as earth-relative) and picks the smaller; the log line is `-> wind_rotation = grid`. The
+   container's config fixes it to `grid`.
+4. For each of the five variables (`VARIABLES`), in order T2M, D2M, station pressure, U10, V10:
+   - `obs_vectors` gives y and sigma_o (`ls3dvar.observation_errors`), H(x_b) and the innovations
+     `d = H(x_b) - y`, printed with `innovation_stats`;
+   - `ObsDiag.add` records the full list;
+   - `ObservationFilter.apply` (gross check), then `ObsQC.apply` (blacklist, network, buddy), each
+     followed by `reindex` (new grid indices for the kept list) and a rebuilt height operator;
+     `ObsDiag.reject_*` records the reasons;
+   - the result goes into `data[key] = {y, s, iy, ix, op, n, dz, obs, rebuild}`, with sigma_o scaled per network.
+
+## 3. Hold-out split (lines 507 to 540)
+
+With `holdout_stations: k/K` (what `run_cycles` passes), the stations with `crc32(id) % K == k` are held
+out (`obs/holdout.py`). Older modes: `--fold k/K` (fixed permutation of grid locations) or a random
+fraction `--holdout` with `--seed`. `split(d, keep_held)` makes two group dicts, `train` (assimilated)
+and `test` (held out), rebuilding the height-corrected operators for each subset. The log prints
+`station hold-out 0/5: 29 stations never assimilated` and the counts per variable. `evaluate(x, subset)`
+computes the rms of `H(x) - y` per group; it is called for x_b now and x_a after the solve.
+
+## 4. B, truth, pseudo-observations (lines 541 to 760)
+
+1. **Blocks**: `_BlockStd` maps a block name (any channel with statistics, aliases accepted) to
+   `(channel index, std)`. Each `--block CH:SIGMA:L[:land]` becomes `(name, sigma_physical, L, masked)`;
+   `:land` multiplies the block by `LAND_raw`. Consistency checks: `blocks` needs at least one block,
+   `latent` accepts none.
+2. Grid spacing `dx_km` from the lat/lon arrays (printed: `model grid spacing ~ 3.0 km (latent cell ~ 24 km)`).
+3. **Truth** (`--truth-npz`): the reference state at the analysis time, used only for scores. The
+   "near obs" mask is every cell within `near_radius` cells of an assimilated station; "far-land" and
+   "far-sea" use `LAND_raw > 0.5`.
+4. **Pseudo-observations** (`pseudo_settings`, `refc_source_settings`): with `refc_source: mrms`,
+   `load_mrms_refc` reads `<mrms dir>/<cycle>/mrms_<tag>.npz`, field `refc_t_mean`, and puts it into a
+   copy of the reference state (normalized; NaN where MRMS has no coverage). For each pseudo-obs channel,
+   `make_superob_operator(channel, mean, std, box, floor)` averages over `box x box` tiles; applied to the
+   source it gives y (tiles without coverage are dropped), applied to x it is the operator. The groups are
+   added to `train` as `po_REFC` (`Jpo_REFC` in the log).
+5. **Inserts** (`--insert`): channels to overwrite with the source after the solve (none in the
+   container config).
+6. **Latent sea weight**: with `pca` and `latent_sea_weight < 1`, `latent_weight_field(LAND_raw, ...)`.
+7. The variables scored against truth: T2M, D2M, PRES, plus U10, V10, TMP_850, REFC, APCP when they exist.
+
+## 5. Minimization (lines 761 to 800)
+
+For every combination of correlation length (pca), sigma_b and PRES length (normally one):
+
+```python
+bmat = LatentBMatrix(latent_b, nmodes, L, eof_file=..., eof_save=...)          # pca only
+cs = HybridControlRuntime(runtime, bmat or None, latent_b, sigma_b, blocks, grid, C, latent_weight=...)
+#    or ControlSpaceRuntime (pca, no blocks) or runtime itself (latent)
+solver = LS3DVARMultiSolver(cs)
+for outer in range(outer_loops):
+    ctrl_a, result, history = solver.solve(latent_background=ctrl_b, latent_first_guess=first_guess,
+                                           state=state, groups=train, sigma_b=ctrl_sigma, max_iters=maxiter, ...)
+    first_guess = ctrl_a
+```
+
+- `ctrl_b` is zeros for `pca` and `blocks` (`v = 0` is the background), the latent itself for `latent`.
+- `ctrl_sigma` is 1 for `pca` and `blocks` (B is inside the map), `sigma_b` for `latent`.
+- The output folder `<outputs.directory>/<tag>/` is named after B: `T2M-land0.4L10_..._REFC15L2`
+  (blocks), `pca_L1_sb5_..._T2M-land...` (hybrid), `sb10` (latent).
+- Each outer loop writes `lbfgs_history_outer_NN.csv` and the convergence PNGs. With several outer loops,
+  each starts from the previous result with the same background term (the operators are not
+  relinearized: TensorFlow differentiates the full nonlinear map at every evaluation).
+
+## 6. Results and files (lines 800 to 960)
+
+1. `latent_a = cs.to_latent(ctrl_a)`; `x_a = cs.forecast_only(ctrl_a, state)` (latent part plus
+   blocks); inserts applied.
+2. Scores printed (the block after `<tag>: O-B -> O-A rms` in the log): per group, O-B and O-A rms for the
+   assimilated and held-out stations; pseudo-obs O-B and O-A; latent and state increment rms; PRES
+   increment in Pa; `mean(H x - y)` for background and analysis; and with truth, rms against it on all,
+   near-obs, far-land and far-sea cells.
+3. Files in `<outputs.directory>/<tag>/`:
+
+   | File | Content |
+   |---|---|
+   | `analysis_t2m_d2m_ps.npz` | the background npz with `model_input[..., :138]` replaced by x_a, plus `latent_analysis`, `latent_background`. Copied to `--analysis-out` |
+   | `increment_t2m_d2m_ps.npz` | `increment = x_a - x_b`, `x_b`, `x_a`, `latent_b`, `latent_a` |
+   | `obs_diag_<cycle>.nc`, `.csv` | every report, see [obs.md](obs.md#diagpy); copied next to `--analysis-out` |
+   | `refc_diag_<cycle>.nc` | pseudo-obs tiles; copied next to `--analysis-out` |
+   | `station_report_<stn0of5 / foldkofK / seedN>.csv` | per station O-B, O-A, held-out flag, QC rejections (input of `pool_station_reports`) |
+   | `lbfgs_history_outer_NN.csv`, `*_outer_NN.png` | solver history and plots |
+
+4. `<outputs.directory>/sigma_b_sweep.csv`: one row per B tried, with the improvements per variable,
+   printed at the end as `SIGMA_B SWEEP (choose by HELD-OUT improvement)`. Exit code 0.
+
+## Helper functions of the module
+
+| Name | What it does |
+|---|---|
+| `OUTER_LOOPS`, `INNER_MAXITER` | Command-line defaults 2 and 40 (the container's yaml sets 1 and 40) |
+| `CUSTOM_OBJECTS` | HRRRCast's custom Keras layers (from `src/resnet.py`), needed to load `model.keras` |
+| `VARIABLES` | IODA name to (operator, key); U10 and V10 operators are built at run time |
+| `DEFAULT_OBS_ERROR` | 2 m/s for the winds when `observation_errors` lacks them |
+| `banner(title)` | Prints a titled separator |
+| `rms(x)` | Root mean square |
+| `obs_vectors(obs_list, sigma)` | `y` and `s` tensors (sigma scalar or per observation) |
+| `CONFIG_ARGS`, `LIST_ARGS` | yaml key to flag map; which flags are lists |
+| `block_spec(b)` | yaml block dict to `CH:SIGMA:L[:land]` |
+| `apply_config_defaults(ap, args, cfg)` | Fill flags not given on the command line from the yaml |
+| `pseudo_settings(args, cfg)` | `(pseudo-obs specs, box, insert channels, insert weight)` from flags or yaml |
+| `refc_source_settings(args, cfg)` | `(source, mrms dir, field)` |
+| `load_mrms_refc(mrms_dir, when, field, shape)` | MRMS REFC on the model grid at the analysis time; stops if the file is missing or the grid differs |
+| `main()` | Everything above |
+
+The full call tree under `main` is in [call_graph.md](call_graph.md#ls3dvarclirun_analysis).

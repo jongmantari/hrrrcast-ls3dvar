@@ -1,5 +1,7 @@
 # ls3dvar: stand-alone LS-3DVar package
 
+Full package documentation: [../docs/](../docs/README.md).
+
 `ls3dvar` contains only what the analysis driver and the two parity tests need. It
 **never imports `mantari`**, and it lives next to `mantari/` and `src/` in the same
 repository:

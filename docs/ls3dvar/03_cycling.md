@@ -61,7 +61,7 @@ The full list of keys with comments: `wxldas/ls3dvar/configs/experiment_example.
 | Section | What it sets |
 |---|---|
 | `forecast_engine`, `normalize_stats_nc` | weights (`/models/model.keras`, `/models/normalize-stats.nc`), diffusion on, 1 member |
-| `observations` | assimilated variables (T2M, D2M, station pressure, U10, V10), nearest-cell interpolation, grid wind rotation, pressure height correction, the 30-minute time window |
+| `observations` | grid wind rotation, pressure height correction, the 30-minute time window (the five assimilated variables, T2M, D2M, station pressure, U10, V10, are fixed in the code) |
 | `ls3dvar.control_vector` | `blocks` or `pca` (`CONTROL`) |
 | `ls3dvar.blocks` | the six surface blocks: variable, `sigma` (background error, physical units), `L` (length scale, model cells of 3 km), `mask` (`land` or `none`) |
 | `ls3dvar.nmodes`, `corr_length`, `sigma_b`, `eof_file`, `eof_save`, `latent_sea_weight`, `latent_taper`, `latent_mask_vars` | hybrid only (`NMODES`, `CORR_LENGTH`, `SIGMA_B`, `EOF_FILE`, `EOF_SAVE`, `LATENT_SEA_WEIGHT`, `LATENT_TAPER`) |
@@ -157,16 +157,22 @@ experiments/<domain>/<exp>/
     background.npz              x_b (HRRRCast input format, valid at H)
     background.log
     config.yaml                 the analysis settings of this cycle
-    analysis.npz                x_a (same format)
+    analysis.npz                x_a (same format, plus latent_analysis and latent_background)
     analysis.log
-    ls3dvar/<tag>/              solver output; <tag> names the B, e.g.
-                                T2M-land0.4L10_..._REFC15L2 (blocks), pca_L1_sb5_T2M-... (hybrid)
-      obs_diag_<cycle>.nc/.csv  every station report: ObsValue, ObsError, hofx0 = H(x_b), hofx1 = H(x_a),
+    obs_diag_<cycle>.nc/.csv    every station report: ObsValue, ObsError, hofx0 = H(x_b), hofx1 = H(x_a),
                                 ombg, oman, EffectiveQC (0 assimilated, 1 held out, 2 blacklist,
                                 3 network check, 4 buddy check, 5 innovation check)
-      refc_diag_<cycle>.nc      MRMS pseudo-observation tiles: O-B, O-A
-      analysis_t2m_d2m_ps.npz   analysis and solver outputs
-      increment_t2m_d2m_ps.npz  x_a - x_b with x_b and x_a
+    refc_diag_<cycle>.nc        MRMS pseudo-observation tiles: O-B, O-A
+    ls3dvar/                    analysis working folder
+      sigma_b_sweep.csv         one row per B tried (normally one): increments, O-B -> O-A per variable
+      <tag>/                    one folder per B; <tag> names it, e.g.
+                                T2M-land0.4L10_..._REFC15L2 (blocks), pca_L1_sb5_T2M-... (hybrid)
+        analysis_t2m_d2m_ps.npz     the analysis (copied to ../../analysis.npz)
+        increment_t2m_d2m_ps.npz    x_a - x_b, x_b, x_a, latent_b, latent_a
+        lbfgs_history_outer_00.csv  one row per solver evaluation: J, Jb, Jo per group, |grad|
+        cost_convergence_outer_00.png, observation_costs_outer_00.png, innovation_gradient_outer_00.png
+        station_report_stn0of5.csv  per station: O-B, O-A, held-out flag, QC rejections
+        obs_diag_<cycle>.nc/.csv, refc_diag_<cycle>.nc   (originals of the copies above)
     fcst_an_f01.npz ... f03     forecasts from the analysis
     fcst_bg_f01.npz ... f03     forecasts from the background
     fcst_an.log, fcst_bg.log
