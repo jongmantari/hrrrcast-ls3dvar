@@ -141,6 +141,7 @@ runpy.run_module(mod, run_name="__main__", alter_sys=True)
 
 # ---------------------------------------------------------------------------- helpers
 def sh(cmd, cwd, log, env):
+    """Run a command with output to `log`; print exit code and time; return the exit code."""
     t0 = time.time()
     with open(log, "w") as f:
         f.write("$ " + " ".join(shlex.quote(c) for c in cmd) + "\n")
@@ -152,6 +153,7 @@ def sh(cmd, cwd, log, env):
 
 
 def git_info(root):
+    """{commit, dirty} of the repository at root."""
     def g(*a):
         try:
             return subprocess.run(["git", *a], cwd=root, capture_output=True, text=True).stdout.strip()
@@ -161,11 +163,13 @@ def git_info(root):
 
 
 def sha(a):
+    """Short sha256 of an array's bytes, dtype and shape."""
     a = np.ascontiguousarray(a)
     return hashlib.sha256(a.tobytes() + str(a.dtype).encode() + str(a.shape).encode()).hexdigest()[:16]
 
 
 def fingerprint_npz(p):
+    """Per key of an npz: shape, dtype, and for numeric arrays sha, mean and abs max."""
     out = {}
     with np.load(p, allow_pickle=True) as z:
         for k in sorted(z.files):
@@ -210,12 +214,17 @@ def parse_log(p):
 
 
 def read_csv(p):
+    """pandas.read_csv (imported on use)."""
     import pandas as pd
     return pd.read_csv(p)
 
 
 # ---------------------------------------------------------------------------- run
 def run_all(a, run_dir):
+    """
+    Run the analysis driver (on a frozen copy of the config) and the two parity tests into run_dir; return
+    the manifest of fingerprints, CSVs and log checks.
+    """
     root = Path(a.root).resolve()
     run_dir.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, PYTHONHASHSEED="0")
@@ -288,6 +297,7 @@ def problems(m):
 
 
 def check_driver_args(s):
+    """Stop if --driver-args still contains a <placeholder>."""
     if re.search(r"[<>]", s or ""):
         raise SystemExit(f"--driver-args looks like a placeholder: {s!r}\n"
                          "give real flags, e.g. \"--control blocks --block REFC:15:2 --outer 2 --maxiter 40\", "
@@ -296,19 +306,24 @@ def check_driver_args(s):
 
 # ---------------------------------------------------------------------------- compare
 class Report:
+    """Collects FAIL and info lines of a comparison (printed as they come)."""
     def __init__(self):
+        """Empty lists of failures and notes."""
         self.fail, self.info = [], []
 
     def bad(self, msg):
+        """Record and print a failure."""
         self.fail.append(msg)
         print(f"  FAIL  {msg}")
 
     def note(self, msg):
+        """Record and print an informational line."""
         self.info.append(msg)
         print(f"  info  {msg}")
 
 
 def _maxdiff(x, y):
+    """Largest finite abs(x - y); 0 for empty arrays."""
     if not x.size:
         return 0.0
     with np.errstate(invalid="ignore"):
@@ -318,6 +333,7 @@ def _maxdiff(x, y):
 
 
 def close(x, y, atol, rtol):
+    """(equal or within atol/rtol, largest difference); exact comparison when both tolerances are 0."""
     if atol == 0 and rtol == 0:
         return bool(np.array_equal(x, y, equal_nan=True)), _maxdiff(x, y)
     return bool(np.allclose(x, y, atol=atol, rtol=rtol, equal_nan=True)), _maxdiff(x, y)
@@ -327,6 +343,7 @@ COMPARED = {".npz", ".csv"}           # other files (logs, yaml, png, txt) are o
 
 
 def compare_dirs(base_dir, new_dir, mb, mn, a, R):
+    """Compare the driver_out trees of a baseline and a new run."""
     compare_trees(base_dir / "driver_out", new_dir / "driver_out", a, R)
 
 
@@ -387,6 +404,7 @@ def compare_trees(bo, no, a, R, ignore_cols=()):
 
 
 def compare_logs(mb, mn, a, R):
+    """Compare the PASS/FAIL checks (and with --strict-logs the numbers) of the parity and roundtrip logs."""
     for name in ("parity", "roundtrip"):
         lb, ln = mb["logs"].get(name, {}), mn["logs"].get(name, {})
         cb, cn = lb.get("checks", {}), ln.get("checks", {})
@@ -406,6 +424,7 @@ def compare_logs(mb, mn, a, R):
 
 
 def main():
+    """Subcommands snapshot, compare and diffdirs."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("snapshot", "compare"):

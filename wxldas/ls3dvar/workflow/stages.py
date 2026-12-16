@@ -88,10 +88,12 @@ def ranges(times):
 
 
 def iso_h(t):
+    """Datetime as '2026-11-24T12'."""
     return f"{t:%Y-%m-%dT%H}"
 
 
 def script_cmd(script, python):
+    """Command list for a script: bash for .sh, python otherwise."""
     s = str(script)
     return ["bash", s] if s.endswith(".sh") else [python, s]
 
@@ -118,6 +120,7 @@ class Stages:
     """prep / post of one experiment (x: run_cycles.Experiment, steps: core.Steps)"""
 
     def __init__(self, x, steps, echo=print):
+        """x: the Experiment; steps: the Steps runner used to run each script."""
         self.x, self.steps, self.echo = x, steps, echo
         self.prep, self.post = x.cfg["prep"], x.cfg["post"]
         self.python = x.rt["python"] or steps.python
@@ -127,6 +130,10 @@ class Stages:
 
     # ------------------------------------------------------------------ hours and files
     def hours_for(self, part):
+        """
+        Hours a prep part covers (reference: start-1 to end + max lead; obs and mrms: start to end + max
+        lead; background: the background init times).
+        """
         x = self.x
         if part == "reference":
             return list(hours(x.start - timedelta(hours=1), x.end + timedelta(hours=self.maxlead)))
@@ -153,6 +160,7 @@ class Stages:
         raise KeyError(part)
 
     def missing(self, part):
+        """Hours of a prep part whose outputs do not exist yet."""
         return [t for t in self.hours_for(part) if not self.done(part, t)]
 
     def needed(self, part):
@@ -176,16 +184,19 @@ class Stages:
         return None
 
     def wants_background(self):
+        """True when background.source is forecast_dir (backgrounds made in advance)."""
         b = self.x.bg
         return "forecast_dir" in (b["first_cycle"], b["source"])
 
     def enabled_prep(self):
+        """Prep parts switched on."""
         out = [p for p in PREP_PARTS if self.prep[p]["enabled"]]
         if "background" in out and not self.wants_background():
             out.remove("background")
         return out
 
     def enabled_post(self):
+        """Post parts switched on."""
         return [p for p in POST_PARTS if self.post[p]["enabled"]]
 
     # ------------------------------------------------------------------ check
@@ -242,6 +253,7 @@ class Stages:
 
     # ------------------------------------------------------------------ prep
     def _run(self, name, cmd, log, cwd=None, env=None, timeout_key="prep_timeout", retry=True):
+        """Run one script through Steps.run with the prep or post timeout."""
         self.echo(f"{time.strftime('%H:%M:%S')} [{name}] " + " ".join(str(c) for c in cmd))
         sec = self.steps.run(name, None, None, log, cmd=cmd, cwd=cwd, env=env, retry=retry,
                              timeout=int(self.x.rt.get(timeout_key) or 0), timeout_name=f"runtime.{timeout_key}")
@@ -249,6 +261,7 @@ class Stages:
         return sec
 
     def run_prep(self, only=None, dry_run=False):
+        """Run each enabled prep part over its missing hours, in ranges of consecutive hours."""
         x = self.x
         logdir = x.exp / "prep"
         logdir.mkdir(parents=True, exist_ok=True)
@@ -306,6 +319,7 @@ class Stages:
             self.echo(f"  reference: {n} linked file(s) replaced by copies")
 
     def prep_command(self, part, a, b):
+        """Command line of a prep part for hours a..b."""
         x = self.x
         if part == "reference":
             p = self.prep["reference"]
@@ -344,6 +358,7 @@ class Stages:
 
     # ------------------------------------------------------------------ post
     def cycles_done(self):
+        """Cycles that have an analysis.npz."""
         return [cycstr(t) for t in hours(self.x.start, self.x.end)
                 if (self.x.exp / cycstr(t) / "analysis.npz").exists()]
 
@@ -388,6 +403,7 @@ class Stages:
         return out, cyc
 
     def run_post(self, only=None):
+        """Run each enabled post part; returns the parts that failed."""
         x = self.x
         parts = [p for p in self.enabled_post() if not only or p in only]
         self.echo(f"\n================================ post: {', '.join(parts) or 'nothing'} "
@@ -465,6 +481,7 @@ def push_check(x):
 
 
 def run_push(x, steps, echo=print, dry_run=False):
+    """aws s3 sync for each push pair, with push.exclude."""
     p = x.cfg["push"]
     echo(f"\n================================ push -> {p['dest']} ================================")
     for src, dest in push_plan(x):

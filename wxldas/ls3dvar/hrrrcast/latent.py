@@ -1,4 +1,5 @@
 # ls3dvar/hrrrcast/latent.py  (extracted from mantari/ls3dvar/latent_extractor.py)
+"""Run the HRRRCast encoder once and keep the latent and what the decoder needs."""
 import tensorflow as tf
 
 
@@ -6,6 +7,12 @@ def extract_latent(
     model,
     X,
 ):
+    """
+    Run a probe model with outputs at seven named layers on X once. Returns (latent, state): latent is
+    encoder_2_maxpooling (z_b), state holds what the decoder and tail need and LS-3DVar keeps at the
+    background: processed (processed inputs), skip0, skip1, time_vec, diff_inputs_scaled,
+    noised_input_slice.
+    """
     probe = tf.keras.Model(
         inputs=model.input,
         outputs=[

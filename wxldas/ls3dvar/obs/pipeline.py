@@ -1,4 +1,8 @@
 # ls3dvar/obs/pipeline.py  (extracted from mantari/ls3dvar/observation_pipeline.py)
+"""
+load_observations: read the providers, apply the time window, map stations to the grid, and organize the
+result per variable.
+"""
 import numpy as np
 import tensorflow as tf
 

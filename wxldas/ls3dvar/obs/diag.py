@@ -33,6 +33,7 @@ QC_MEANING = "0 assimilated, 1 held out, 2 blacklist, 3 network check, 4 buddy c
 
 
 def _qc_code(reason):
+    """EffectiveQC code (0 to 5) of a rejection reason text."""
     r = str(reason)
     if r.startswith("blacklist"):
         return QC_BLACKLIST
@@ -44,6 +45,7 @@ def _qc_code(reason):
 
 
 def _epoch(t):
+    """datetime64 to IODA int64 seconds since 1970; the IODA missing value when None."""
     if t is None:
         return np.iinfo(np.int64).min + 7             # IODA int64 missing (-9223372036854775801)
     return int(np.datetime64(t, "s").astype("int64"))
@@ -53,6 +55,7 @@ class ObsDiag:
     """collects each variable's full report list once, then the rejections; writes after the solve"""
 
     def __init__(self):
+        """Empty per-variable collections."""
         self.vars = {}                                # key -> dict
 
     # ------------------------------------------------------------------
@@ -65,6 +68,7 @@ class ObsDiag:
                               qc=np.full(n, -1, np.int32), reason=[""] * n)
 
     def _mark(self, key, before, kept, reasons):
+        """Mark the reports in `before` that are not in `kept` as rejected, with one reason per report."""
         v = self.vars.get(key)
         if v is None:
             return
@@ -79,6 +83,7 @@ class ObsDiag:
                 v["qc"][i], v["reason"][i] = _qc_code(r), r
 
     def reject_gross(self, key, before, kept, threshold=None):
+        """_mark with the reason 'innovation abs(O-B) > threshold' (code 5)."""
         r = f"innovation |O-B|>{threshold:g}" if threshold is not None else "innovation check"
         self._mark(key, before, kept, lambda o: r)
 
@@ -91,6 +96,10 @@ class ObsDiag:
 
     # ------------------------------------------------------------------
     def table(self, x_b, x_a, held_flag):
+        """
+        One row per report: metadata, ObsValue, ObsError, EffectiveError, hofx0 = H(x_b), hofx1 = H(x_a),
+        ombg, oman, EffectiveQC and qcReason. Returns a pandas DataFrame.
+        """
         xb = tf.convert_to_tensor(x_b, tf.float32)
         xa = tf.convert_to_tensor(x_a, tf.float32)
         frames = []
@@ -122,6 +131,10 @@ class ObsDiag:
 
     # ------------------------------------------------------------------
     def write(self, path_nc, x_b, x_a, held_flag, attrs=None, csv=True):
+        """
+        Write the table as NetCDF4 with JEDI-style groups (MetaData/, ObsValue/, hofx0/, ...) and, with
+        csv=True, as CSV next to it.
+        """
         import netCDF4 as nc
         df = self.table(x_b, x_a, held_flag)
         path_nc = Path(path_nc)

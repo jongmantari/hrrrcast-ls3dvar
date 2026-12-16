@@ -7,7 +7,7 @@
 | `REPO_ROOT` | `$HRRRCAST_REPO`, else the first parent folder containing `src/resnet.py` (the HRRRCast-live repository) |
 | `SRC_DIR` | `REPO_ROOT/src`: HRRRCast's own code (`resnet.py`, `fcst.py`, `diffusion_params.py`) |
 | `MODEL_PATH` | `REPO_ROOT/net-diffusion/model.keras` (the container links the mounted weights there) |
-| `DEFAULT_CONFIG` | `REPO_ROOT/mantari/config/test.yaml`: default `--config` of `run_analysis` and the config the two model tests read. Not in this repository (see below) |
+| `DEFAULT_CONFIG` | `REPO_ROOT/mantari/config/test.yaml`: default `--config` of `run_analysis` and of the two model tests. Not in this repository; the tests take the input hour on the command line instead (see below) |
 | `add_hrrrcast_src()` | Puts `REPO_ROOT` and `src/` on `sys.path` so `import resnet` and `import fcst` work |
 
 ## tests/
@@ -15,18 +15,16 @@
 | Test | Needs | Run | Checks |
 |---|---|---|---|
 | `test_bmatrix.py` | TensorFlow (CPU is fine), nothing else | `cd wxldas && PYTHONPATH=. python -m ls3dvar.tests.test_bmatrix` (or `pytest`) | EOFs, variance-preserving smoother, EOF file save/load, `ControlSpaceRuntime` anchor, hybrid split (blocks vs latent, land mask), gradient through both parts, blocks-only, latent sea weight |
-| `test_decode_parity.py` | weights, GPU or CPU, a config at `paths.DEFAULT_CONFIG` | `python -m ls3dvar.tests.test_decode_parity [--save out.npz] [--ref-npz ref.npz --ref-map refine=key]` | `EncoderRuntime -> ProcessorRuntimeTF -> DecoderRuntime` against one forward pass of the Keras model at every stage (latent, processor output, d0, d1, d2, refine), to `--atol/--rtol` 1e-4 |
-| `test_encode_decode_roundtrip.py` | weights, a config at `paths.DEFAULT_CONFIG` (or `--hrrr-npz --gfs-npz`) | `python -m ls3dvar.tests.test_encode_decode_roundtrip [--anchor] [--tl-check] [--t T]` | HRRRCast as a denoiser reproduces its input: rmse per channel below `--tol-rmse` (0.05 sigma); `--anchor` checks the anchored decode is exact; `--tl-check` checks the latent tangent linear |
+| `test_decode_parity.py` | weights, GPU or CPU, one staged hour | `python -m ls3dvar.tests.test_decode_parity --hrrr-npz H.npz --gfs-npz G.npz [--save out.npz] [--ref-npz ref.npz --ref-map refine=key]` | `EncoderRuntime -> ProcessorRuntimeTF -> DecoderRuntime` against one forward pass of the Keras model at every stage (latent, processor output, d0, d1, d2, refine), to `--atol/--rtol` 1e-4 |
+| `test_encode_decode_roundtrip.py` | weights, one staged hour | `python -m ls3dvar.tests.test_encode_decode_roundtrip --hrrr-npz H.npz --gfs-npz G.npz [--anchor] [--tl-check] [--t T]` | HRRRCast as a denoiser reproduces its input: rmse per channel below `--tol-rmse` (0.05 sigma); `--anchor` checks the anchored decode is exact; `--tl-check` checks the latent tangent linear |
 
-The two model tests read `hrrr_npz` and `gfs_npz` from `mantari/config/test.yaml`, a file of the original
-repository that this one doesn't have. To run them, create it with those two keys pointing at any staged
-hour, e.g. in the container:
+The two model tests need one HRRR hour and its GFS forcing. They take them, in this order, from
+`--hrrr-npz` / `--gfs-npz`; from the `hrrr_npz` / `gfs_npz` keys of `--config YAML` or `$MANTARI_CONFIG`;
+from `paths.DEFAULT_CONFIG`. Without any of these they stop with a message saying so. Any cycle's
+analysis config of a run has both keys, so in the container this is enough:
 
 ```bash
-mkdir -p /opt/hrrrcast/mantari/config && cat > /opt/hrrrcast/mantari/config/test.yaml <<EOF
-hrrr_npz: /data/runs/fl_panhandle/reference/hrrr_ana/20261124T12Z/hrrr_20261124_12.npz
-gfs_npz:  /data/runs/fl_panhandle/reference/hrrr_ana/20261124T12Z/gfs_20261124_12.npz
-EOF
+python -m ls3dvar.tests.test_decode_parity --config /data/experiments/<domain>/<exp>/<cycle>/config.yaml
 ```
 
 ### Functions
@@ -37,7 +35,8 @@ EOF
 | | `FakeRuntime` | Linear stand-in for the decoder: `x(z) = x_b + upsample((z - z_b) P)` |
 | | `_blocks()` | Two test blocks, one land-masked |
 | | `test_channel_eofs`, `test_smoother_preserves_variance`, `test_latent_bmatrix_and_eof_file`, `test_control_space_runtime`, `test_hybrid_split_and_gradient`, `test_blocks_only_unchanged`, `test_latent_sea_weight` | The checks in the table above |
-| `test_decode_parity` | `load_config()` | Reads `DEFAULT_CONFIG` |
+| `test_decode_parity` | `load_config(path=None)` | Reads `path`, else `$MANTARI_CONFIG`, else `DEFAULT_CONFIG`; `{}` if the file is missing |
+| | `input_files(args)` | `(hrrr_npz, gfs_npz)` from the flags, else from the config; stops with a message when neither has them |
 | | `build_operational_input(hrrr_npz, gfs_npz)` | The 329-channel input as the operational forecast builds it |
 | | `to_np(t)`, `compare(name, got, ref, atol, rtol)`, `banner(title)` | Helpers; `compare` prints PASS/FAIL with the max difference |
 | | `main()` | Probe model on the Keras graph, the three runtimes, compare each stage |

@@ -37,6 +37,7 @@ R_EARTH_KM = 6371.0
 
 
 def _hav_km(lat1, lon1, lat2, lon2):
+    """Great-circle (haversine) distance in km."""
     p1, p2 = np.deg2rad(lat1), np.deg2rad(lat2)
     dphi = p2 - p1
     dlmb = np.deg2rad(lon2 - lon1)
@@ -45,8 +46,13 @@ def _hav_km(lat1, lon1, lat2, lon2):
 
 
 class ObsQC:
+    """
+    Blacklist, network check, buddy check and error scaling on innovations against x_b, configured by
+    ls3dvar.obs_qc (see the module docstring).
+    """
 
     def __init__(self, cfg):
+        """Read the ls3dvar.obs_qc block: blacklist, network check k, buddy settings, error scales."""
         q = (cfg.get("ls3dvar", {}) or {}).get("obs_qc", {}) or {}
         self.enabled = bool(q.get("enabled", False))
         bl = q.get("blacklist", {}) or {}
@@ -63,17 +69,20 @@ class ObsQC:
 
     # ------------------------------------------------------------------
     def scale(self, var, source):
+        """Error multiplier of a network, optionally per variable (1 when not configured)."""
         v = self.err_scale.get(source, 1.0)
         if isinstance(v, dict):
             v = v.get(var, 1.0)
         return float(v)
 
     def sigmas(self, var, obs_list, sigma):
+        """sigma_o of each observation after the network scaling."""
         return np.array([sigma * self.scale(var, o.source) for o in obs_list], np.float32)
 
     # ------------------------------------------------------------------
     @staticmethod
     def network_summary(var, obs_list, innov):
+        """Print count, mean and rms of O-B per network for one variable."""
         src = np.array([o.source for o in obs_list])
         print(f"  {var} O-B by network:  " + "   ".join(
             f"{s}: n={int((src == s).sum())} mean={innov[src == s].mean():+.2f} "

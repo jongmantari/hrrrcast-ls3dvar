@@ -1,4 +1,8 @@
 # ls3dvar/obs/operators.py  (extracted from mantari/ls3dvar/operators.py)
+"""
+Observation operators H(x): T2M, D2M, station pressure (height corrected), 10 m winds (grid rotation),
+generic channels and REFC superobs. Each returns a function of the normalized state tensor.
+"""
 import numpy as np
 import tensorflow as tf
 

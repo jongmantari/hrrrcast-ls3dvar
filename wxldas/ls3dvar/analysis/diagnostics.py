@@ -27,6 +27,7 @@ def _group_columns(keys):
 
 
 def _plot(iters, series, title, ylabel, path, log=False):
+    """One line plot of (label, values, kwargs) series against iterations, saved as a PNG."""
     plt.figure(figsize=(10, 6))
     for label, values, kw in series:
         plt.plot(iters, values, label=label, **kw)
@@ -87,6 +88,7 @@ def plot_convergence(history, output_dir, outer_loop):
 
 
 def rms(x):
+    """Root mean square of a tensor, as a float."""
     return float(tf.sqrt(tf.reduce_mean(x ** 2)))
 
 

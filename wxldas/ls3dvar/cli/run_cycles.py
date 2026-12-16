@@ -103,6 +103,9 @@ SUMMARY_VARS = ("T2M", "D2M", "PS", "U10", "V10", "TMP850")
 
 
 def unknown_keys(user, ref, path=()):
+    """
+    Keys of the user's experiment yaml that DEFAULTS does not have, as dotted paths (a typo stops the run).
+    """
     out = []
     for k, v in (user or {}).items():
         p = path + (k,)
@@ -119,6 +122,10 @@ class Experiment:
     """the resolved experiment settings"""
 
     def __init__(self, path):
+        """
+        Load the experiment yaml, reject unknown keys, merge with DEFAULTS, expand ${name} from paths: and
+        the environment, and check required keys and choices.
+        """
         self.path = Path(path).resolve()
         raw = load_yaml(self.path)
         bad = unknown_keys(raw, DEFAULTS)
@@ -201,6 +208,7 @@ class Experiment:
 
 # ============================================================================ helpers
 def log_print(msg=""):
+    """Print with flush."""
     print(msg, flush=True)
 
 
@@ -215,6 +223,7 @@ def steps_running():
 
 
 def flat_diff(a, b, path=""):
+    """Differences between two nested dicts as 'key.sub: old -> new' lines."""
     out = []
     for k in sorted(set(a) | set(b), key=str):
         p = f"{path}.{k}" if path else str(k)
@@ -248,6 +257,7 @@ def compatibility(x):
 
 
 def nonempty(p):
+    """True when the path exists and is larger than 0 bytes."""
     return p.exists() and p.stat().st_size > 0
 
 
@@ -262,7 +272,15 @@ def section(text, start_pat):
 
 # ============================================================================ run
 class Cycler:
+    """
+    Runs the cycles of one Experiment: background, blend, cycle config, analysis, forecasts, verification,
+    each as a separate process through workflow.core.Steps.
+    """
     def __init__(self, x, force=False):
+        """
+        Build the Steps runner from runtime: (timeouts, retries, deterministic launch) and the log filters
+        for the analysis and forecast output.
+        """
         self.x = x
         self.force = force
         rt = x.rt
@@ -278,10 +296,16 @@ class Cycler:
         self.csv_ho = x.exp / "verification_heldout.csv"
 
     def have(self, p):
+        """True when resume is on and p is non-empty: that step is done."""
         return self.x.resume and nonempty(p)
 
     # ------------------------------------------------------------------ steps of one cycle
     def background(self, t, d, first):
+        """
+        Make <cycle>/background.npz: a 1-h forecast from the reference at t-1 (first cycle, or when the
+        previous F01 is missing), the previous cycle's fcst_an_f01.npz (cycled), or a file from
+        forecast_dir.
+        """
         x, ref = self.x, self.x.ref
         bg = d / "background.npz"
         if self.have(bg):
@@ -315,6 +339,9 @@ class Cycler:
         return bg
 
     def blend(self, t, d, bg):
+        """
+        With background.blend.enabled: keep background_raw.npz and run large_scale_blend on the background.
+        """
         x = self.x
         raw = d / "background_raw.npz"
         if not x.bg["blend"]["enabled"] or nonempty(raw):
@@ -351,6 +378,10 @@ class Cycler:
         return d / "config.yaml"
 
     def analysis(self, t, d, cfg_path):
+        """
+        Run run_analysis --config <cycle>/config.yaml [--truth-npz] --analysis-out analysis.npz with
+        runtime.analysis_timeout, echoing the main log lines.
+        """
         x = self.x
         an = d / "analysis.npz"
         if self.have(an):
@@ -375,6 +406,10 @@ class Cycler:
         return an
 
     def forecasts(self, t, d, states):
+        """
+        Run make_forecast_background from the analysis and from the background for the configured leads (F01
+        from the analysis always: the next cycle needs it).
+        """
         x = self.x
         for src in ("an", "bg"):
             leads = list(x.leads) if src in x.fc_from else []
@@ -395,6 +430,10 @@ class Cycler:
             log_print(f"  forecasts from {src} done in {fmt_seconds(sec)}")
 
     def verify(self, t, d, states0, cfg_path):
+        """
+        Run verify_state at lead 0 and every forecast lead against the obsdb and the reference of the valid
+        time (and again for the held-out stations); append to verification.csv and verification_heldout.csv.
+        """
         x = self.x
         rot = None
         alog = d / "analysis.log"
@@ -442,6 +481,11 @@ class Cycler:
 
     # ------------------------------------------------------------------ all cycles
     def run(self):
+        """
+        Record the settings (experiment.yaml, base_config.yaml, experiment_resolved.json, code_version.txt),
+        run every cycle (background, blend, config, analysis, forecasts, verification, .verified marker),
+        then print the summary.
+        """
         x = self.x
         x.exp.mkdir(parents=True, exist_ok=True)
         base = x.analysis_base()
@@ -496,6 +540,10 @@ class Cycler:
 
 # ============================================================================ summary
 def summary(x):
+    """
+    Print the mean over cycles of the per-cycle rms per variable and lead, bg against an, versus stations
+    and versus the reference; the same for held-out stations.
+    """
     import pandas as pd
     for path in (x.exp / "verification.csv", x.exp / "verification_heldout.csv"):
         if not nonempty(path):
@@ -520,6 +568,10 @@ def summary(x):
 
 # ============================================================================ commands
 def cmd_check(x, quiet=False, pipeline=False, need_gpu=True):
+    """
+    Print the resolved settings, the inputs per hour, the code version, whether another LS-3DVar step is
+    running and whether the experiment folder can be resumed; returns non-zero on problems.
+    """
     ok = True
     stg = ST.Stages(x, type("S", (), {"python": x.rt["python"] or sys.executable})())
     prep_on = stg.enabled_prep() if pipeline else []
@@ -633,6 +685,10 @@ def dict_enabled(x):
 
 
 def cmd_run(x, a, mode="run"):
+    """
+    check, then run the cycles (mode run) or the optional prep / post / pipeline stages; --detach runs in
+    the background with run.log and driver.pid.
+    """
     if mode == "push" and not a.force:
         print("push       : " + ", ".join(f"{s} -> {d}" for s, d in ST.push_plan(x)))
         bad = ST.push_check(dict_enabled(x))
@@ -691,6 +747,9 @@ def cmd_run(x, a, mode="run"):
 
 
 def cmd_status(x):
+    """
+    Print whether the driver is running, the current cycle and step (progress.json) and the newest files.
+    """
     pidf = x.exp / "driver.pid"
     alive = pidf.exists() and pid_alive(pidf.read_text().strip())
     print("RUNNING" if alive else "not running", f"   {x.exp}")
@@ -722,6 +781,7 @@ def cmd_status(x):
 
 
 def cmd_stop(x):
+    """Stop this experiment's driver and its step processes."""
     pidf = x.exp / "driver.pid"
     if not pidf.exists() or not pid_alive(pidf.read_text().strip()):
         print("not running")
@@ -749,6 +809,10 @@ def cmd_stop(x):
 
 
 def cmd_init(a):
+    """
+    Write (to --out, or print) an experiment yaml made from an analysis config and its cycling: section
+    (migration from the bash cyclers).
+    """
     base = load_yaml(a.from_config)
     cy = base.get("cycling", {}) or {}
     data = cy.get("data", "/home/jonggyunkim/runs/s3/HRRRCast-live")
@@ -841,6 +905,10 @@ def old_log_header(log):
 
 
 def cmd_import_old(a):
+    """
+    Write an experiment yaml from an old run_experiment.sh experiment folder (migration from the bash
+    cyclers).
+    """
     old = Path(a.old_experiment).resolve()
     if not old.is_dir():
         raise SystemExit(f"not a folder: {old}")
@@ -933,6 +1001,7 @@ def cmd_import_old(a):
 
 
 def main(argv=None):
+    """Argument parsing and dispatch to the cmd_* functions."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("check", "run", "status", "tail", "stop", "results"):

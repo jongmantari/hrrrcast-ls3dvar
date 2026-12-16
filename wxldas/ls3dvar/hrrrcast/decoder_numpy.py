@@ -1,4 +1,5 @@
 # ls3dvar/hrrrcast/decoder_numpy.py  (extracted from mantari/decoder_runtime.py)
+"""HRRRCast decoder returning numpy arrays; used by the parity tests only."""
 from __future__ import annotations
 
 import tensorflow as tf
@@ -26,6 +27,7 @@ class DecoderRuntime:
     """
 
     def __init__(self, model):
+        """Take the four decoder sub-models from the loaded Keras model."""
 
         self.model = model
 
@@ -58,6 +60,7 @@ class DecoderRuntime:
         # decoder_0
         #
 
+        """As DecoderRuntimeTF.decode_features, returning {d0, d1, d2, refine} as numpy arrays."""
         x = tf.image.resize(
             processor_output,
             (

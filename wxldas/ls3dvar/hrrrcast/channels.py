@@ -45,6 +45,10 @@ UNITS = {"T2M": "K", "D2M": "K", "PRES": "Pa", "MSLMA": "Pa", "TMP": "K",
 
 
 def channel_names(npz):
+    """
+    State channel names in model order: VAR_LEVEL for every pressure-level variable and level, then the
+    surface variables (the order of HRRRCast's fcst.py).
+    """
     pl = [str(v) for v in npz["pl_vars"]]
     lv = [str(int(float(l))) for l in npz["levels"]]
     return [f"{v}_{l}" for v in pl for l in lv] + [str(v) for v in npz["sfc_vars"]]
@@ -62,10 +66,14 @@ def resolve_name(names, key):
 
 
 def resolve_channel(names, key):
+    """
+    Index in `names` of the channel that resolve_name(names, key) finds (aliases such as T2M, PRES allowed).
+    """
     return names.index(resolve_name(names, key))
 
 
 def unit_of(name):
+    """Physical unit of a channel name, for logs and plots."""
     if name in UNITS:
         return UNITS[name]
     if name.startswith(("UGRD", "VGRD")):
@@ -123,6 +131,7 @@ def stats_from_dataset(ds, name, prefix=""):
 
 
 def open_stats(path):
+    """Open normalize-stats.nc with xarray and load it into memory."""
     import xarray as xr
     with xr.open_dataset(path) as ds:
         return ds.load()
@@ -135,6 +144,10 @@ class ChannelStats:
     """
 
     def __init__(self, cfg, names=None):
+        """
+        cfg: the analysis config (channel_stats overrides, normalize_stats_nc path); names: state channel
+        names.
+        """
         self.names = names
         self.explicit = {}
         for k, v in (cfg.get("channel_stats") or {}).items():
@@ -145,6 +158,10 @@ class ChannelStats:
         self.cache = {}
 
     def _dataset(self):
+        """
+        The normalize-stats.nc dataset, opened once. Checks that it gives the known T2M mean and std before
+        it is used, so a file with a different layout is not used silently.
+        """
         if self.ds is None:
             self.ds = False
             if self.nc:
@@ -161,6 +178,10 @@ class ChannelStats:
         return self.ds
 
     def get(self, name, gfs=False):
+        """
+        (mean, std) of a state channel, or of the GFS forcing channel with gfs=True. Order: explicit
+        channel_stats in the config, then normalize-stats.nc, then the built-in values. Cached.
+        """
         key = ("gfs:" if gfs else "") + name
         if key in self.cache:
             return self.cache[key]

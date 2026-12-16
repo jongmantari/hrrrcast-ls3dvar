@@ -25,14 +25,23 @@ from ls3dvar.hrrrcast.tail import TailModelRuntimeTF
 
 
 class AnalysisStateRuntimeTF:
+    """
+    The anchored latent-to-state map x(z) = x_b + unpad(D(z) - D(z_b)), so x(z_b) = x_b exactly. Decoder
+    only: the result is valid at the analysis time.
+    """
 
     def __init__(self, model, x_b, latent_b, state):
+        """Build the decoder and tail from the Keras model and store refine_b, the decoder output for z_b."""
         self.decoder = DecoderRuntimeTF(model)
         self.tail = TailModelRuntimeTF()
         self.x_b = tf.convert_to_tensor(x_b, tf.float32)
         self.refine_b = self._refine(tf.convert_to_tensor(latent_b, tf.float32), state)
 
     def _refine(self, latent, state):
+        """
+        Decoder (refine) output for a latent, with the skips, processed inputs and time embedding of `state`
+        held at their background values.
+        """
         return self.decoder.decode_features(
             latent,
             state["skip1"],
@@ -42,6 +51,9 @@ class AnalysisStateRuntimeTF:
         )["refine"]
 
     def analysis_state(self, latent, state):
+        """
+        x_b + unpad(refine(z) - refine(z_b)). Also available as forecast_only (the name the solver calls).
+        """
         return self.x_b + self.tail.unpad(self._refine(latent, state) - self.refine_b)
 
     # drop-in name used by objective_t2m_d2m_ps.compute_cost_t2m_d2m_ps
@@ -51,6 +63,7 @@ class AnalysisStateRuntimeTF:
     # checks
     # ------------------------------------------------------------------
     def anchor_error(self, latent_b, state):
+        """max abs(x(z_b) - x_b); run_analysis stops if it is above 1e-5."""
         x0 = self.analysis_state(tf.convert_to_tensor(latent_b, tf.float32), state)
         return float(tf.reduce_max(tf.abs(x0 - self.x_b)))
 

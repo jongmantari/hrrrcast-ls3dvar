@@ -1,12 +1,21 @@
 # ls3dvar/hrrrcast/decoder.py  (extracted from mantari/decoder_runtime_tf.py)
+"""
+HRRRCast decoder in TensorFlow, differentiable: the latent (processor output) to the refine output, used by
+analysis.state_map for x(z).
+"""
 from __future__ import annotations
 
 import tensorflow as tf
 
 
 class DecoderRuntimeTF:
+    """
+    The decoder half of the HRRRCast Keras model as four sub-models (decoder_0/1/2_recomp,
+    output_refine_recomp). Returns tensors so gradients flow back to the latent.
+    """
 
     def __init__(self, model):
+        """Take the four decoder sub-models from the loaded Keras model."""
 
         self.dec0 = model.get_layer(
             "decoder_0_recomp"
@@ -32,6 +41,11 @@ class DecoderRuntimeTF:
         processed,
         time_vec,
     ):
+        """
+        Decode the processor output. Three times: nearest-neighbour upsample by 2, concatenate the skip
+        connection (skip1, skip0, processed), run the stage with the time embedding; then the refine stage.
+        Returns {d0, d1, d2, refine} as tensors.
+        """
 
         x = tf.image.resize(
             processor_output,

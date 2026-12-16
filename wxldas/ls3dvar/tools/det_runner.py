@@ -26,6 +26,10 @@ _checked = set()
 
 
 def _resize(images, size, method="bilinear", preserve_aspect_ratio=False, antialias=False, name=None):
+    """
+    tf.image.resize replacement: exact integer nearest-neighbour upsampling as tf.repeat (checked once per
+    shape against the original), everything else passed through.
+    """
     kw = dict(method=method, preserve_aspect_ratio=preserve_aspect_ratio, antialias=antialias, name=name)
     if str(method).lower() == "nearest" and not preserve_aspect_ratio and images.shape.rank == 4:
         h, w = images.shape[1], images.shape[2]

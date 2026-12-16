@@ -22,10 +22,12 @@ import numpy as np
 
 
 def analysis_time_from_npz(hrrr):
+    """The background's init_datetime (the valid time of the analysis) as datetime64[s]."""
     return np.datetime64(str(hrrr["init_datetime"]).replace(" ", "T"), "s")
 
 
 def describe_times(observations, t_ana, label):
+    """Print count, station-variables and min / median / max of t_obs - t_ana in minutes."""
     dt = np.array([(o.time - t_ana) / np.timedelta64(1, "m")
                    for o in observations if o.time is not None], dtype=np.float64)
     n_untimed = sum(o.time is None for o in observations)
@@ -39,6 +41,11 @@ def describe_times(observations, t_ana, label):
 
 
 def apply_time_window(observations, t_ana, cfg):
+    """
+    Keep the reports within the half width of the window (untimed ones only with keep_untimed), then with
+    thinning: nearest one report per (network, station, variable), the nearest in time. Warns and keeps
+    everything if no report has a time.
+    """
     tw = cfg.get("observations", {}).get("time_window", {})
     if not tw.get("enabled", True):
         return observations

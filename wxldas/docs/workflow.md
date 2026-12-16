@@ -63,9 +63,9 @@ logs fill line by line. SIGTERM / SIGINT to the driver stop the running step.
 | `fmt_seconds(s)` | `2m07s` |
 | `pid_alive(pid)` | Whether a process exists |
 
-**Known issue:** `Steps` looks for the deterministic runner at `<REPO_ROOT>/ls3dvar/tools/det_runner.py`.
-In this repository the package is under `wxldas/`, so `experiment.deterministic: true` stops with
-"deterministic runs need ...". The container template sets `deterministic: false`.
+`Steps` finds the deterministic runner next to the package (`ls3dvar/tools/det_runner.py`, wherever the
+package is installed), so `experiment.deterministic: true` works with the `wxldas/` layout. The container
+template keeps it `false` (about 1.5 times faster).
 
 ## stages.py
 

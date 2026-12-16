@@ -1,4 +1,5 @@
 # ls3dvar/obs/types.py  (extracted from mantari/observations.py)
+"""Surface observation containers."""
 from dataclasses import dataclass
 from typing import Optional
 
@@ -11,6 +12,10 @@ import numpy as np
 
 @dataclass
 class SurfaceObservation:
+    """
+    One report of one variable: station, lat, lon, variable (IODA name), value (physical units), error,
+    source (network), time (datetime64[s] or None), elevation (m or None).
+    """
 
     station: str
 
@@ -42,30 +47,38 @@ class SurfaceObservation:
 # =====================================================
 
 class SurfaceObservationSet:
+    """A list of SurfaceObservation with array accessors."""
 
     def __init__(
         self,
         observations,
     ):
+        """Wrap a list of observations."""
 
         self.observations = observations
 
     def values(self):
+        """Values as a float32 array."""
         return np.array([obs.value for obs in self.observations], dtype=np.float32)
 
     def errors(self):
+        """Errors as a float32 array."""
         return np.array([obs.error for obs in self.observations], dtype=np.float32)
 
     def latitudes(self):
+        """Latitudes as a float32 array."""
         return np.array([obs.lat for obs in self.observations], dtype=np.float32)
 
     def longitudes(self):
+        """Longitudes as a float32 array."""
         return np.array([obs.lon for obs in self.observations], dtype=np.float32)
 
     def stations(self):
+        """Station ids, in order."""
         return [obs.station for obs in self.observations]
 
     def times(self):
+        """Report times as datetime64[s] (NaT when missing)."""
         return np.array(
             [obs.time if obs.time is not None else np.datetime64("NaT")
              for obs in self.observations],
@@ -76,20 +89,24 @@ class SurfaceObservationSet:
         self,
         variable,
     ):
+        """New set with the reports of one variable."""
         return SurfaceObservationSet(
             [obs for obs in self.observations if obs.variable == variable]
         )
 
     def count(self):
+        """Number of reports."""
         return len(self.observations)
 
     def variable_counts(self):
+        """Number of reports per variable, as a dict."""
         counts = {}
         for obs in self.observations:
             counts[obs.variable] = counts.get(obs.variable, 0) + 1
         return counts
 
     def summary(self):
+        """Print the total count and the count per variable."""
         print()
         print("=" * 80)
         print("SURFACE OBSERVATIONS")

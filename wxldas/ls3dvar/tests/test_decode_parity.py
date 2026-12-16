@@ -21,10 +21,13 @@ Run:
     python -m ls3dvar.tests.test_decode_parity
     python -m ls3dvar.tests.test_decode_parity --save /tmp/decode_out.npz
     python -m ls3dvar.tests.test_decode_parity --ref-npz ref.npz --ref-map refine=some_key
+    python -m ls3dvar.tests.test_decode_parity --hrrr-npz H.npz --gfs-npz G.npz   (no config file)
 """
 from ls3dvar.paths import DEFAULT_CONFIG as TEST_CONFIG, MODEL_PATH, SRC_DIR
 import argparse
+import os
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(SRC_DIR))
 
@@ -58,12 +61,32 @@ TIME_VEC_LAYER = "time_bn_relu_relu"      # (256,)
 PROC_OUT_LAYER = "processor_13_res_14_relu"
 
 
-def load_config():
-    with open(TEST_CONFIG) as f:
-        return yaml.safe_load(f)
+def load_config(path=None):
+    """Read the test config: `path`, else $MANTARI_CONFIG, else paths.DEFAULT_CONFIG; {} if the file is missing."""
+    p = Path(path or os.environ.get("MANTARI_CONFIG") or TEST_CONFIG)
+    if not p.is_file():
+        return {}
+    with open(p) as f:
+        return yaml.safe_load(f) or {}
+
+
+def input_files(args):
+    """(hrrr_npz, gfs_npz) from --hrrr-npz/--gfs-npz, else from the config (--config / $MANTARI_CONFIG / default)."""
+    cfg = load_config(getattr(args, "config", None))
+    hrrr = getattr(args, "hrrr_npz", None) or cfg.get("hrrr_npz")
+    gfs = getattr(args, "gfs_npz", None) or cfg.get("gfs_npz")
+    if not (hrrr and gfs):
+        raise SystemExit("no input hour: pass --hrrr-npz FILE --gfs-npz FILE, or --config YAML (or set "
+                         f"$MANTARI_CONFIG) with hrrr_npz and gfs_npz keys; default config {TEST_CONFIG} not found "
+                         "or without those keys. Any cycle's analysis config of a run has both.")
+    return hrrr, gfs
 
 
 def build_operational_input(hrrr_npz, gfs_npz):
+    """
+    The 329-channel model input as the operational forecast builds it from an hrrr and a gfs npz; returns
+    (X, number of predicted channels).
+    """
     hrrr = np.load(hrrr_npz, allow_pickle=True)
     gfs = np.load(gfs_npz, allow_pickle=True)
 
@@ -99,10 +122,14 @@ def build_operational_input(hrrr_npz, gfs_npz):
 
 
 def to_np(t):
+    """Tensor (or array) to numpy."""
     return np.asarray(t.numpy() if hasattr(t, "numpy") else t, dtype=np.float32)
 
 
 def compare(name, got, ref, atol, rtol):
+    """
+    Print PASS or FAIL for got against ref within atol/rtol, with the largest difference; return the result.
+    """
     got, ref = to_np(got), to_np(ref)
     if got.shape != ref.shape:
         print(f"FAIL  {name:12s} shape {got.shape} != {ref.shape}")
@@ -119,6 +146,7 @@ def compare(name, got, ref, atol, rtol):
 
 
 def banner(title):
+    """Print a titled separator."""
     print()
     print("=" * 80)
     print(title)
@@ -126,7 +154,15 @@ def banner(title):
 
 
 def main():
+    """
+    Load the model, run the encoder, processor and decoder runtimes and compare each stage with a probe of
+    the Keras graph.
+    """
     ap = argparse.ArgumentParser()
+    ap.add_argument("--hrrr-npz", default=None, help="staged HRRR hour (default: hrrr_npz of the config)")
+    ap.add_argument("--gfs-npz", default=None, help="staged GFS hour (default: gfs_npz of the config)")
+    ap.add_argument("--config", default=None,
+                    help="yaml with hrrr_npz / gfs_npz (default: $MANTARI_CONFIG or paths.DEFAULT_CONFIG)")
     ap.add_argument("--atol", type=float, default=1e-4)
     ap.add_argument("--rtol", type=float, default=1e-4)
     ap.add_argument("--save", default=None,
@@ -146,8 +182,7 @@ def main():
         safe_mode=False,
     )
 
-    cfg = load_config()
-    X, predicted_channels = build_operational_input(cfg["hrrr_npz"], cfg["gfs_npz"])
+    X, predicted_channels = build_operational_input(*input_files(args))
     print("Input shape:", X.shape)
     print("Predicted channels (pl*levels + sfc):", predicted_channels)
 

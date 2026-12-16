@@ -20,11 +20,20 @@ from scipy.optimize import minimize
 
 
 class LS3DVARMultiSolver:
+    """
+    L-BFGS-B (scipy) on J = Jb + sum of Jo over observation groups, with TensorFlow gradients. Works with
+    any runtime that has forecast_only(control, state).
+    """
 
     def __init__(self, runtime):
+        """runtime: AnalysisStateRuntimeTF, ControlSpaceRuntime or HybridControlRuntime."""
         self.runtime = runtime
 
     def cost(self, c, c_b, state, groups, sigma_b):
+        """
+        x = runtime.forecast_only(c, state); Jb = 1/2 |(c - c_b) / sigma_b|^2; for each group Jk = 1/2
+        |(op(x) - y) / s|^2. Returns (Jb, {name: Jk}, the normalized residuals of all groups).
+        """
         x = self.runtime.forecast_only(c, state)
         Jb = 0.5 * tf.reduce_sum(tf.square((c - c_b) / sigma_b))
         Jk, innov = {}, []

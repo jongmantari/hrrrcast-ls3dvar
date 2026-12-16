@@ -50,6 +50,11 @@ SETTINGS_KEYS = ("init_from", "reference_dir", "length", "member", "noise_rho", 
 
 
 def main(argv=None):
+    """
+    Run make_forecast_background for every init time from --start to --end (--every hours), from the
+    reference analyses or an experiment's analyses, into <out>/<cycle>/fcst_fNN.npz with forecast.log and
+    forecast_manifest.yaml.
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--start", required=True, help="first init time, YYYY-MM-DDTHH (UTC)")
     ap.add_argument("--end", required=True, help="last init time")

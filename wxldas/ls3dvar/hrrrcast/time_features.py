@@ -1,4 +1,8 @@
 # ls3dvar/hrrrcast/time_features.py  (extracted from mantari/ls3dvar/time_features.py)
+"""
+Date, diffusion-step and lead-time input channels, copied from HRRRCast's fcst.py so the inputs match the
+operational model.
+"""
 from datetime import datetime
 
 import numpy as np

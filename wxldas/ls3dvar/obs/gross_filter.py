@@ -1,13 +1,19 @@
 # ls3dvar/obs/gross_filter.py  (extracted from mantari/ls3dvar/observation_filter.py)
+"""Gross error check on innovations: a threshold per variable, or a percentile."""
 import numpy as np
 
 
 class ObservationFilter:
+    """
+    Gross error check, configured by ls3dvar.observation_filter: {enabled, type: innovation | percentile,
+    thresholds: {var: value}, percentile}.
+    """
 
     def __init__(
         self,
         cfg,
     ):
+        """Read the ls3dvar.observation_filter block of the config."""
         self.cfg = cfg
 
         self.filter_cfg = (
@@ -25,6 +31,7 @@ class ObservationFilter:
 
     @property
     def enabled(self):
+        """The block's enabled flag."""
 
         return self.filter_cfg.get(
             "enabled",
@@ -41,6 +48,10 @@ class ObservationFilter:
         observations,
         innovations,
     ):
+        """
+        Run the configured filter for one variable; returns the kept observations (all of them when
+        disabled).
+        """
 
         if not self.enabled:
 
@@ -80,6 +91,7 @@ class ObservationFilter:
         observations,
         innovations,
     ):
+        """Keep the observations with abs(H(x_b) - y) <= thresholds[variable]."""
 
         thresholds = (
             self.filter_cfg.get(
@@ -129,6 +141,7 @@ class ObservationFilter:
         observations,
         innovations,
     ):
+        """Keep the observations with abs(d) up to the configured percentile."""
 
         percentile = (
             self.filter_cfg.get(
@@ -175,6 +188,7 @@ class ObservationFilter:
     def innovation_stats(
         innovations,
     ):
+        """count, mean, rms and the 50/75/90/95/99th percentiles of abs(d), for the log."""
 
         innovations = np.asarray(
             innovations

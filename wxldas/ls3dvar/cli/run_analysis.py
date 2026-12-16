@@ -143,6 +143,7 @@ DEFAULT_OBS_ERROR = {"windEastwardAt10M": 2.0, "windNorthwardAt10M": 2.0}
 
 
 def banner(title):
+    """Print a titled separator."""
     print()
     print("=" * 80)
     print(title)
@@ -150,6 +151,7 @@ def banner(title):
 
 
 def rms(x):
+    """Root mean square, as a float."""
     return float(np.sqrt(np.mean(np.asarray(x) ** 2)))
 
 
@@ -259,6 +261,10 @@ def load_mrms_refc(mrms_dir, when, field, shape):
 
 
 def main():
+    """
+    One LS-3DVar analysis: settings, background and latent, observations and QC, hold-out, B, minimization,
+    outputs. Step by step in wxldas/docs/run_analysis.md.
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument("--sigma-b", type=float, nargs="+", default=None,
                     help="one or more sigma_b values (default: config ls3dvar.sigma_b)")

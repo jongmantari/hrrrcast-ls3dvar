@@ -58,15 +58,21 @@ SHORTS = ("T2M", "D2M", "PS", "U10", "V10", "TMP850")
 
 
 def rms(a):
+    """Root mean square; NaN for an empty input."""
     a = np.asarray(a, np.float64)
     return float(np.sqrt(np.mean(a ** 2))) if a.size else np.nan
 
 
 def valid_time(npz):
+    """init_datetime of a state npz as datetime64[s]."""
     return np.datetime64(str(npz["init_datetime"]).replace(" ", "T"), "s")
 
 
 def main():
+    """
+    Score npz states against the station observations of their valid time (with the analysis's operators and
+    optional QC and hold-out subset) and against a reference state; print and append rows to --csv.
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", nargs="+", required=True, help="label=path.npz ...")
     ap.add_argument("--obs-root", required=True, help="obsdb root (<type>/<YYYYMMDDTHHZ>/*.nc4)")

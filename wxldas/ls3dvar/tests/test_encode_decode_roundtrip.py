@@ -58,7 +58,7 @@ from ls3dvar.tests.test_decode_parity import (
     banner,
     build_operational_input,
     compare,
-    load_config,
+    input_files,
     to_np,
 )
 import resnet
@@ -77,6 +77,7 @@ N_DATE, N_STEP, N_LEAD = 7, 1, 1
 # =============================================================================
 
 def alpha_bar_schedule(T=NUM_DIFFUSION_STEPS, s=0.008):
+    """Cosine noise schedule alpha_bar(t) of the diffusion model, t = 0..T."""
     f = lambda t: np.cos((t / T + s) / (1 + s) * np.pi / 2) ** 2
     ab = np.array([f(t) for t in range(T + 1)])
     ab = ab / ab[0]
@@ -92,6 +93,7 @@ ALPHA_BAR = alpha_bar_schedule()
 # =============================================================================
 
 def time_features(init_dt, lead_hours):
+    """The 7 date features of the valid time init_dt + lead_hours, as fcst.py computes them."""
     tc = pd.DatetimeIndex([pd.Timestamp(init_dt) + pd.Timedelta(hours=lead_hours)])
     hours = tc.hour.astype(np.float32)
     doy = tc.dayofyear.astype(np.float32)
@@ -143,10 +145,14 @@ def build_roundtrip_input(hrrr_npz, gfs_npz, t, seed, clean, lead_hours):
 # =============================================================================
 
 def as_list(x):
+    """x as a list (lists and tuples unchanged)."""
     return list(x) if isinstance(x, (list, tuple)) else [x]
 
 
 def find_shortcut_tensor(model, name=None):
+    """
+    Output tensor of the named layer, or the input of the last UnpadLayer of the model (the shortcut sum).
+    """
     if name:
         return model.get_layer(name).output
     unpads = [l for l in model.layers if isinstance(l, resnet.UnpadLayer)]
@@ -170,6 +176,7 @@ def channel_names(hrrr):
 
 
 def write_roundtrip_npz(src_path, out_path, recon, n_state):
+    """Copy src_path with the first n_state channels of model_input replaced by recon; write to out_path."""
     src = np.load(src_path, allow_pickle=True)
     out = {k: src[k] for k in src.files}
     mi = out["model_input"].copy()
@@ -179,6 +186,7 @@ def write_roundtrip_npz(src_path, out_path, recon, n_state):
 
 
 def stats(ref, got):
+    """(rmse, max abs error, mean error, relative L2 error) of got against ref."""
     err = got - ref
     return (float(np.sqrt(np.mean(err ** 2))), float(np.max(np.abs(err))),
             float(np.mean(err)),
@@ -186,6 +194,7 @@ def stats(ref, got):
 
 
 def rms(a):
+    """Root mean square."""
     return float(np.sqrt(np.mean(np.square(a))))
 
 
@@ -237,9 +246,15 @@ def latent_tl_check(decode, z_b, refine_b, unpad, eps_list, seed):
 # =============================================================================
 
 def main():
+    """
+    Run HRRRCast as a denoiser on a state and check it reproduces the state per channel; optionally the
+    anchored decode (--anchor) and the latent tangent linear (--tl-check).
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument("--hrrr-npz", default=None)
     ap.add_argument("--gfs-npz", default=None)
+    ap.add_argument("--config", default=None,
+                    help="yaml with hrrr_npz / gfs_npz (default: $MANTARI_CONFIG or paths.DEFAULT_CONFIG)")
     ap.add_argument("--out", default="/tmp/hrrr_roundtrip.npz")
     ap.add_argument("--write", choices=["bypass", "full"], default="bypass",
                     help="which path's reconstruction goes into the new npz")
@@ -266,9 +281,7 @@ def main():
     banner("LOAD MODEL")
     model = tf.keras.models.load_model(str(MODEL_PATH), custom_objects=CUSTOM_OBJECTS,
                                        compile=False, safe_mode=False)
-    cfg = load_config()
-    hrrr_path = args.hrrr_npz or cfg["hrrr_npz"]
-    gfs_path = args.gfs_npz or cfg["gfs_npz"]
+    hrrr_path, gfs_path = input_files(args)
 
     if args.legacy_placeholders:
         X, n_state = build_operational_input(hrrr_path, gfs_path)

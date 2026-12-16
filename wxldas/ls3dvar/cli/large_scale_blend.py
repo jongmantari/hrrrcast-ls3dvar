@@ -40,6 +40,7 @@ UNIT = {"TMP": "K", "UGRD": "m/s", "VGRD": "m/s", "HGT": "m", "SPFH": "kg/kg", "
 
 
 def _strip(n):
+    """Channel name without a GFS-/gfs_ (or similar) prefix."""
     for pre in ("GFS-", "GFS_", "gfs-", "gfs_", "gfs."):
         if n.startswith(pre):
             return n[len(pre):]
@@ -68,6 +69,7 @@ def names_of(npz, label, nchan=None):
 
 
 def levels_of(names, var):
+    """Pressure levels (hPa) that variable `var` has among the channel names."""
     out = []
     for n in names:
         if n.startswith(var + "_"):
@@ -79,6 +81,7 @@ def levels_of(names, var):
 
 
 def rms(a):
+    """Root mean square ignoring NaN."""
     return float(np.sqrt(np.nanmean(np.asarray(a, np.float64) ** 2)))
 
 
@@ -96,6 +99,11 @@ def logp_weights(p, plist):
 
 
 def main():
+    """
+    Blend GFS large scales into the background's upper air (see the module docstring): read both npz, low-
+    pass the GFS minus background difference at the GFS levels, interpolate in log p to the HRRR levels at
+    or above --pmax, check its size, add it, write --out.
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument("--hrrr", required=True, help="background npz (hrrr format, normalized)")
     ap.add_argument("--gfs", required=True, help="gfs npz on the HRRR grid (HRRRCast forcing)")

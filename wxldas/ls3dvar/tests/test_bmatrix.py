@@ -21,6 +21,7 @@ NCH = 5                         # model channels
 
 
 def _latent(seed=0):
+    """Synthetic latent (1, NY, NX, C): 4 dominant cross-channel modes plus small noise."""
     rng = np.random.default_rng(seed)
     mix = rng.normal(size=(4, C))                         # 4 dominant cross-channel modes
     z = rng.normal(size=(NY * NX, 4)) @ mix + 0.1 * rng.normal(size=(NY * NX, C))
@@ -31,16 +32,22 @@ class FakeRuntime:
     """x(z) = x_b + linear 'decode' of (z - z_b): stands in for AnalysisStateRuntimeTF"""
 
     def __init__(self, latent_b):
+        """Background latent, zero x_b, and a random linear map P from latent channels to state channels."""
         self.zb = tf.constant(latent_b)
         self.x_b = tf.zeros((1, H, W, NCH))
         self.P = tf.constant(np.random.default_rng(1).normal(size=(C, NCH)).astype(np.float32))
 
     def analysis_state(self, z, state):
+        """Linear 'decode' of z - z_b: project with P and upsample by nearest neighbour."""
         dz = tf.einsum("byxc,ck->byxk", z - self.zb, self.P)
         return tf.image.resize(dz, (H, W), method="nearest")
 
 
 def test_channel_eofs():
+    """
+    channel_eofs: orthonormal EOFs, eigenvalues in descending order, the 4 dominant modes carry over 90
+    percent of the variance, all modes 100 percent, nmodes capped at C.
+    """
     zb = _latent()
     E, lam, frac = channel_eofs(zb, 6)
     assert E.shape == (6, C) and lam.shape == (6,)
@@ -53,6 +60,10 @@ def test_channel_eofs():
 
 
 def test_smoother_preserves_variance():
+    """
+    gaussian_kernel_1d has unit sum of squares, so smoothing white noise keeps unit variance; L = 0 leaves
+    the field unchanged.
+    """
     k = gaussian_kernel_1d(2.0)
     assert abs(np.sum(k ** 2) - 1.0) < 1e-6
     v = tf.constant(np.random.default_rng(2).normal(size=(1, 200, 200, 1)).astype(np.float32))
@@ -62,6 +73,10 @@ def test_smoother_preserves_variance():
 
 
 def test_latent_bmatrix_and_eof_file():
+    """
+    LatentBMatrix: control shape, B^(1/2) is linear, EOFs written with eof_save and read with eof_file (or
+    LS3DVAR_EOF_FILE) give the same B, a channel-count mismatch raises.
+    """
     zb = _latent()
     b = LatentBMatrix(zb, nmodes=6, corr_length=1.0)
     assert b.control_shape == (1, NY, NX, 6)
@@ -91,6 +106,7 @@ def test_latent_bmatrix_and_eof_file():
 
 
 def test_control_space_runtime():
+    """ControlSpaceRuntime is anchored: v = 0 gives x = x_b."""
     zb = _latent()
     b = LatentBMatrix(zb, nmodes=6, corr_length=1.0)
     cs = ControlSpaceRuntime(FakeRuntime(zb), b, zb, sigma_b=2.0)
@@ -99,12 +115,17 @@ def test_control_space_runtime():
 
 
 def _blocks():
+    """Two test blocks: T2M with a land mask on the left half of the grid, and PRES unmasked."""
     land = np.zeros((H, W), np.float32)
     land[:, : W // 2] = 1.0
     return [(1, 0.5, 3.0, "T2M@land", land), (3, 0.2, 2.0, "PRES")]
 
 
 def test_hybrid_split_and_gradient():
+    """
+    HybridControlRuntime splits the control into latent and block parts, masks the land block, and gives
+    gradients through both parts.
+    """
     zb = _latent()
     b = LatentBMatrix(zb, nmodes=6, corr_length=1.0)
     hy = HybridControlRuntime(FakeRuntime(zb), b, zb, 3.0, _blocks(), (H, W), NCH)
@@ -135,6 +156,7 @@ def test_hybrid_split_and_gradient():
 
 
 def test_blocks_only_unchanged():
+    """With bmat None the hybrid has only block controls and leaves the latent at z_b."""
     zb = _latent()
     hy = HybridControlRuntime(FakeRuntime(zb), None, zb, 0.0, _blocks(), (H, W), NCH)
     assert hy.n_z == 0 and hy.control_shape == (2 * H * W,)
@@ -143,6 +165,10 @@ def test_blocks_only_unchanged():
 
 
 def test_latent_sea_weight():
+    """
+    latent_weight_field: off at weight 1, land 1 and sea `weight` on the masked channels only, and a
+    monotone coastal taper.
+    """
     land = np.zeros((H, W), np.float32)
     land[:, : W // 2] = 1.0
     assert latent_weight_field(land, 1.0, 5, [1], NCH) is None            # off

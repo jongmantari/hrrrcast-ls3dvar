@@ -23,11 +23,17 @@ import pandas as pd
 
 
 def rms(a):
+    """Root mean square ignoring NaN; NaN for an empty input."""
     a = np.asarray(a, float)
     return float(np.sqrt(np.nanmean(a ** 2))) if a.size else np.nan
 
 
 def main():
+    """
+    Pool station_report CSVs of K-fold or multi-seed analyses: score each station on the run where it was
+    held out, print pooled O-B and O-A rms per variable and network, the worst stations and the QC
+    rejections, and write pooled_heldout.csv.
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument("reports", nargs="+")
     ap.add_argument("--top", type=int, default=15)

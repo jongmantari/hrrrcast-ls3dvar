@@ -46,6 +46,7 @@ SMELLS = {
 
 
 def module_name(root, path):
+    """Dotted module name of a file relative to root (package __init__ gives the package name)."""
     rel = path.relative_to(root).with_suffix("")
     parts = list(rel.parts)
     if parts[-1] == "__init__":
@@ -54,6 +55,7 @@ def module_name(root, path):
 
 
 def collect(root, package):
+    """{module name: path} of every .py file of a package under root."""
     mods = {}
     for p in sorted((root / package).rglob("*.py")):
         if any(part.startswith(".") or part == "__pycache__" for part in p.parts):
@@ -63,6 +65,7 @@ def collect(root, package):
 
 
 def imports_of(path, mods, this):
+    """Modules of the package that a file imports (static, absolute and relative), plus details per import."""
     is_pkg = path.name == "__init__.py"
     try:
         tree = ast.parse(path.read_text(errors="replace"))
@@ -99,6 +102,10 @@ def imports_of(path, mods, this):
 
 
 def main():
+    """
+    Print the inventory: modules reachable from the entry points, unreachable ones, duplicate names and code
+    smells.
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
     ap.add_argument("--package", default="mantari")

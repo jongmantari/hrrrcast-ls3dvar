@@ -1,4 +1,5 @@
 # ls3dvar/obs/grid.py  (extracted from mantari/station_mapper.py)
+"""Station positions to model grid indices."""
 import numpy as np
 
 
@@ -8,6 +9,7 @@ def station_to_grid(
     grid_lat,
     grid_lon,
 ):
+    """(iy, ix) of the grid cell with the smallest squared lat/lon distance to the station."""
 
     dist = (
         (grid_lat - lat) ** 2
@@ -27,6 +29,7 @@ def build_station_indices(
     obs_set,
     hrrr_npz,
 ):
+    """iy, ix int32 arrays for every observation of the set, using lats/lons of the background npz."""
 
     hrrr = np.load(
         hrrr_npz,

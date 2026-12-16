@@ -44,6 +44,10 @@ ITER = re.compile(r"^ITER=(\d+) J=\s*([-\d.eE+]+)")
 
 
 def run_variant(name, v, a, out):
+    """
+    Run a few solver evaluations of the analysis for one variant (deterministic or not, pseudo-obs on or
+    off) on a copy of the config; returns setup time and seconds per evaluation.
+    """
     d = out / name
     d.mkdir(parents=True, exist_ok=True)
     cfg = yaml.safe_load(open(a.config))
@@ -96,6 +100,7 @@ def run_variant(name, v, a, out):
 
 
 def main(argv=None):
+    """Argument parsing; run the selected variants and print their timings."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True, help="a cycle's config.yaml (e.g. <exp>/<cycle>/config.yaml)")
     ap.add_argument("--truth-npz", default=None, help="reference analysis at the cycle (pseudo-obs need it)")

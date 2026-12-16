@@ -65,6 +65,7 @@ def channel_eofs(latent_b, nmodes):
 
 
 def save_eofs(path, E, lam, frac, **meta):
+    """Write EOFs to an npz: E (k, C), lam (k,), var_frac, plus any **meta as extra arrays."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(path, E=np.asarray(E, np.float32), lam=np.asarray(lam, np.float32),
@@ -73,6 +74,10 @@ def save_eofs(path, E, lam, frac, **meta):
 
 
 def load_eofs(path, nmodes, n_channels):
+    """
+    Read an EOF npz written by save_eofs, check it has n_channels channels, keep the first nmodes. Returns
+    (E, lam, var_frac).
+    """
     z = np.load(path, allow_pickle=False)
     E, lam = np.asarray(z["E"], np.float32), np.asarray(z["lam"], np.float32)
     if E.shape[1] != n_channels:
@@ -89,6 +94,10 @@ def load_eofs(path, nmodes, n_channels):
 # Gaussian horizontal correlation
 # ----------------------------------------------------------------------------
 def gaussian_kernel_1d(L):
+    """
+    1-D Gaussian of standard deviation L cells, normalized so the sum of squares is 1: smoothing white noise
+    keeps unit variance.
+    """
     if L <= 0:
         return np.ones(1, np.float32)
     r = int(np.ceil(3 * L))
@@ -147,6 +156,10 @@ class LatentBMatrix:
     """
 
     def __init__(self, latent_b, nmodes=65, corr_length=2.0, eof_file=None, eof_save=None):
+        """
+        EOFs from eof_file, else from latent_b (and written to eof_save if given); smoothing kernel of
+        corr_length latent cells.
+        """
         self.shape = tuple(latent_b.shape)                 # (1, ny, nx, C)
         self.nmodes = int(nmodes)
         self.corr_length = float(corr_length)
@@ -168,6 +181,7 @@ class LatentBMatrix:
 
     @property
     def control_shape(self):
+        """Shape of the latent control v: (1, ny, nx, nmodes)."""
         return (1, self.shape[1], self.shape[2], self.nmodes)
 
     def smooth(self, v):
@@ -179,6 +193,7 @@ class LatentBMatrix:
         return tf.einsum("byxk,kc->byxc", self.smooth(v), self.W)
 
     def summary(self):
+        """One-line description (modes, variance kept, L, control size, EOF source) for the log."""
         ny, nx = self.shape[1:3]
         return (f"nmodes={self.nmodes} of C={self.shape[-1]} (variance kept {100 * self.var_frac:.1f}%)  "
                 f"L={self.corr_length:g} latent cells (~{8 * self.corr_length:g} model cells)  "
@@ -189,6 +204,10 @@ class ControlSpaceRuntime:
     """v -> z = z_b + sigma_b * B^(1/2) v -> x(z). Drop-in for the solver (latent only)."""
 
     def __init__(self, base_runtime, bmat, latent_b, sigma_b, latent_weight=None, x_b=None):
+        """
+        base_runtime: AnalysisStateRuntimeTF; bmat: LatentBMatrix; sigma_b: latent scale; latent_weight
+        (optional, with x_b): weight field that damps the decoded increment, e.g. over open water.
+        """
         self.base = base_runtime
         self.bmat = bmat
         self.latent_b = tf.convert_to_tensor(latent_b, tf.float32)
@@ -196,10 +215,15 @@ class ControlSpaceRuntime:
         self.latent_weight, self.x_b = _weight_setup(base_runtime, latent_weight, x_b)
 
     def to_latent(self, v):
+        """z = z_b + sigma_b B^(1/2) v."""
         v = tf.convert_to_tensor(v, tf.float32)
         return self.latent_b + self.sigma_b * self.bmat.sqrt_apply(v)
 
     def forecast_only(self, v, state):
+        """
+        Analysis state x(z(v)), with the optional latent weight applied to the increment. Also available as
+        analysis_state.
+        """
         x = self.base.analysis_state(self.to_latent(v), state)
         return _weighted(x, self.x_b, self.latent_weight)
 
@@ -207,6 +231,10 @@ class ControlSpaceRuntime:
 
 
 def _weight_setup(base, latent_weight, x_b):
+    """
+    Weight tensor and the x_b it applies to (taken from the base runtime when not given); (None, None)
+    without a weight.
+    """
     if latent_weight is None:
         return None, None
     xb = x_b if x_b is not None else getattr(base, "x_b", None)
@@ -216,6 +244,7 @@ def _weight_setup(base, latent_weight, x_b):
 
 
 def _weighted(x, x_b, w):
+    """x_b + w (x - x_b), or x when w is None."""
     return x if w is None else x_b + w * (x - x_b)
 
 
@@ -224,6 +253,11 @@ class HybridControlRuntime:
 
     def __init__(self, base_runtime, bmat, latent_b, sigma_b, blocks,
                  grid_shape, n_channels, latent_weight=None, x_b=None):
+        """
+        Latent part as ControlSpaceRuntime (bmat may be None for blocks only); blocks: (channel, sigma, L,
+        name[, mask]) each adding one smoothed grid field to one channel; grid_shape (H, W) and n_channels
+        of the state.
+        """
         self.base = base_runtime
         self.latent_weight, self.x_b = _weight_setup(base_runtime, latent_weight, x_b)
         self.bmat = bmat
@@ -247,9 +281,14 @@ class HybridControlRuntime:
 
     @property
     def control_shape(self):
+        """Shape of the flat control vector: (n_z + number of blocks * H * W,)."""
         return (self.size,)
 
     def _parts(self, v):
+        """
+        Split the flat control into v_z (latent part, None when there is none) and one (1, H, W, 1) field
+        per block.
+        """
         v = tf.reshape(tf.convert_to_tensor(v, tf.float32), [-1])
         v_z = tf.reshape(v[:self.n_z], self.bmat.control_shape) if self.n_z else None
         fields = []
@@ -259,6 +298,7 @@ class HybridControlRuntime:
         return v_z, fields
 
     def to_latent(self, v):
+        """z = z_b + sigma_b B^(1/2) v_z (z_b when there is no latent part)."""
         v_z, _ = self._parts(v)
         if v_z is None:
             return self.latent_b
@@ -273,6 +313,10 @@ class HybridControlRuntime:
         return inc
 
     def forecast_only(self, v, state):
+        """
+        Analysis state: decoded latent part (weighted) plus the block increments. Also available as
+        analysis_state.
+        """
         x = self.base.analysis_state(self.to_latent(v), state)
         if self.n_z:
             x = _weighted(x, self.x_b, self.latent_weight)

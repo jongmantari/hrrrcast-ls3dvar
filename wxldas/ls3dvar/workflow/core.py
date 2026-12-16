@@ -60,6 +60,7 @@ def ymd_hh(t):
 
 
 def hours(start, end, every=1):
+    """Datetimes from start to end inclusive, every `every` hours."""
     t = start
     while t <= end:
         yield t
@@ -71,6 +72,9 @@ _VAR = re.compile(r"\$\{([A-Za-z_][\w.]*)\}")
 
 
 def _sub(value, names, strict):
+    """
+    Replace ${name} in one string from `names` or the environment; with strict, an unknown name is an error.
+    """
     def one(m):
         k = m.group(1)
         if k in names:
@@ -117,17 +121,20 @@ def deep_merge(base, over):
 
 
 def load_yaml(path):
+    """Read a YAML file ({} for an empty file)."""
     with open(path) as f:
         return yaml.safe_load(f) or {}
 
 
 def save_yaml(obj, path):
+    """Write a YAML file, keeping key order."""
     with open(path, "w") as f:
         yaml.safe_dump(obj, f, sort_keys=False)
 
 
 # ============================================================================ code version
 def git_commit(repo):
+    """Short commit of the repository, or 'nogit' (always in the container: the image has no .git)."""
     try:
         r = subprocess.run(["git", "-C", str(repo), "rev-parse", "--short", "HEAD"],
                            capture_output=True, text=True)
@@ -137,6 +144,7 @@ def git_commit(repo):
 
 
 def git_dirty(repo):
+    """True when tracked files of the repository have uncommitted changes."""
     try:
         r = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=no"],
                            capture_output=True, text=True)
@@ -152,6 +160,7 @@ def code_version(code, repo, deterministic):
 
 # ============================================================================ steps
 class StepFailed(RuntimeError):
+    """Raised by Steps.run when a step fails after its last try."""
     pass
 
 
@@ -167,6 +176,10 @@ class Steps:
 
     def __init__(self, repo, python=None, deterministic=True, timeout=900, retries=3,
                  retry_wait=20, kill_after=30, env=None, progress_file=None, echo=print):
+        """
+        Set the environment (deterministic TF flags when asked), timeouts and retries, locate
+        tools/det_runner.py, and install SIGTERM / SIGINT handlers.
+        """
         self.repo = Path(repo)
         self.python = python or sys.executable
         self.deterministic = bool(deterministic)
@@ -181,7 +194,8 @@ class Steps:
         self.env["PYTHONUNBUFFERED"] = "1"         # step logs fill line by line (live progress)
         if self.deterministic:
             self.env.update(TF_DETERMINISTIC_OPS="1", TF_CUDNN_DETERMINISTIC="1")
-        self.runner = self.repo / "ls3dvar" / "tools" / "det_runner.py"
+        # the runner ships with this package (wxldas/ls3dvar/tools/), not necessarily under repo/
+        self.runner = Path(__file__).resolve().parents[1] / "tools" / "det_runner.py"
         if self.deterministic and not self.runner.exists():
             raise SystemExit(f"deterministic runs need {self.runner}")
         self.current = None
@@ -191,12 +205,14 @@ class Steps:
 
     # --------------------------------------------------------------------- internals
     def _stop(self, signum, frame):
+        """Signal handler: kill the running step, record 'stopped' in progress.json, exit."""
         if self.current is not None:
             self._kill(self.current)
         self.progress(step="stopped", state="stopped")
         raise SystemExit(128 + signum)
 
     def _kill(self, p):
+        """SIGTERM to the process group of p, SIGKILL after kill_after seconds."""
         for sig, wait in ((signal.SIGTERM, self.kill_after), (signal.SIGKILL, 5)):
             try:
                 os.killpg(p.pid, sig)
@@ -209,10 +225,15 @@ class Steps:
                 continue
 
     def command(self, module, args):
+        """
+        The command line of a step: python -m MODULE args, or python det_runner.py MODULE args when
+        deterministic.
+        """
         launch = [self.python, str(self.runner)] if self.deterministic else [self.python, "-m"]
         return [*launch, module, *[str(a) for a in args]]
 
     def progress(self, **kw):
+        """Update progress.json (cycle, step, state, pid, time) for status and stop."""
         if not self.progress_file:
             return
         self.context.update(kw)
@@ -296,11 +317,13 @@ class Steps:
 
 
 def fmt_seconds(s):
+    """Seconds as '2m07s'."""
     s = int(round(s))
     return f"{s // 60}m{s % 60:02d}s" if s >= 60 else f"{s}s"
 
 
 def pid_alive(pid):
+    """True when a process with this pid exists."""
     try:
         os.kill(int(pid), 0)
         return True

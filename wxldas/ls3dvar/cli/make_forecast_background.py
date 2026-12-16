@@ -77,6 +77,7 @@ ROLLOUT_HOUR = 6
 
 
 def banner(t):
+    """Print a titled separator."""
     print()
     print("=" * 80)
     print(t)
@@ -84,6 +85,7 @@ def banner(t):
 
 
 def predicted_channels(hrrr):
+    """Number of predicted state channels of an hrrr npz (138)."""
     return len(hrrr["pl_vars"]) * len(hrrr["levels"]) + len(hrrr["sfc_vars"])
 
 
@@ -139,6 +141,7 @@ def diffusion_predict(model, X, Xn, n_pred, n_gfs, sampler):
 
 
 def nc_field(path, var):
+    """One field of an operational NetCDF output (first lead/time), for the --ref-nc check."""
     import xarray as xr
     ds = xr.open_dataset(path)
     x = ds[var]
@@ -149,6 +152,11 @@ def nc_field(path, var):
 
 
 def main():
+    """
+    Load the model, make the member noise as fcst.py does, predict each --lead from the initial state, and
+    write each lead as an npz state (model_input[..., :138] = forecast, init_datetime = valid time, bg_*
+    metadata).
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument("--hrrr-npz", required=True, help="hrrr npz at the forecast INIT time")
     ap.add_argument("--gfs-npz", required=True, help="gfs npz at the forecast INIT time")

@@ -1,4 +1,5 @@
 # ls3dvar/obs/ioda.py  (extracted from mantari/observation_provider.py)
+"""Read surface observations from IODA files (or JSON or a manual list) into a SurfaceObservationSet."""
 from pathlib import Path
 import glob
 import json
@@ -40,6 +41,7 @@ def _read_times(meta, n):
 
 
 def _read_elevation(meta, n):
+    """First station elevation variable found in the MetaData group; NaN outside -9000..9000 m."""
     for k in ELEVATION_KEYS:
         if k in meta:
             e = np.asarray(meta[k].values, dtype=np.float64)
@@ -53,10 +55,17 @@ class ObservationProvider:
     # MANUAL
     # =================================================
 
+    """
+    Readers of observation sources: IODA folders, JSON files, manual lists, or the providers of a config.
+    """
     def from_manual(
         self,
         observations,
     ):
+        """
+        List of dicts (station, lat, lon, value; optional variable, error, source, time, elevation) to a
+        SurfaceObservationSet.
+        """
 
         obs = []
 
@@ -86,6 +95,7 @@ class ObservationProvider:
         self,
         filename,
     ):
+        """As from_manual, from a JSON file holding that list."""
 
         with open(Path(filename), "r") as f:
             data = json.load(f)
@@ -101,6 +111,11 @@ class ObservationProvider:
         path,
         source_name,
     ):
+        """
+        Every *.nc4 of a folder. Reads 2 m temperature and dew point (180 to 340 K), 10 m winds (abs < 75
+        m/s) and station pressure from ObsValue (or DerivedObsValue), with station, position, time and
+        elevation; source_name becomes the network.
+        """
 
         observations = []
 
@@ -232,6 +247,10 @@ class ObservationProvider:
         self,
         cfg,
     ):
+        """
+        Read every observations.providers entry {type, path} of the config (set per cycle by run_cycles) and
+        combine them.
+        """
 
         providers = cfg.get("observations", {}).get("providers", [])
 

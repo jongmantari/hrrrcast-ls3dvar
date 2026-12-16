@@ -36,6 +36,7 @@ NUM_DIFFUSION_STEPS = 200
 
 
 def predicted_channel_count(hrrr):
+    """Number of predicted state channels: len(pl_vars) * len(levels) + len(sfc_vars) (138 for HRRRCast)."""
     return len(hrrr["pl_vars"]) * len(hrrr["levels"]) + len(hrrr["sfc_vars"])
 
 

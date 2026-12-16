@@ -1,12 +1,15 @@
 # ls3dvar/hrrrcast/processor.py  (extracted from mantari/processor_runtime_tf.py)
+"""The 14 HRRRCast processor blocks rebuilt layer by layer in TensorFlow; used by the parity tests."""
 from __future__ import annotations
 
 import tensorflow as tf
 
 
 class ProcessorRuntimeTF:
+    """The processor (14 residual blocks) of the HRRRCast Keras model, run from its own layers."""
 
     def __init__(self, model):
+        """Collect the layers of the 14 processor blocks (processor_{i}_res_{i+1}_*) from the Keras model."""
 
         self.blocks = []
 
@@ -66,6 +69,10 @@ class ProcessorRuntimeTF:
         time_vec,
         block,
     ):
+        """
+        One block: conv, layer norm, ReLU, conv, layer norm, FiLM time modulation, CBAM channel and spatial
+        attention, residual add, ReLU.
+        """
 
         shortcut = x
 
@@ -141,6 +148,7 @@ class ProcessorRuntimeTF:
         latent,
         time_vec,
     ):
+        """Run the 14 blocks in order on the latent with the time embedding."""
 
         x = latent
 
