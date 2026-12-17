@@ -13,7 +13,7 @@ How to run the system (container, inputs, cycling) is in [../../docs/ls3dvar/](.
 | [cli.md](cli.md) | `cli/`: the command-line modules: `run_cycles`, `make_forecast_background`, `verify_state`, `run_forecasts`, `large_scale_blend`, `pool_station_reports` |
 | [workflow.md](workflow.md) | `workflow/`: step runner (timeouts, retries, resume) and the optional prep / post / push stages |
 | [tools_tests.md](tools_tests.md) | `tools/`, `tests/`, `scripts/`, `configs/`, `paths.py` |
-| [call_graph.md](call_graph.md) | Generated: module import graph and the call tree of every entry point |
+| [call_graph.md](call_graph.md) | Generated: imports (package overview, one diagram per package, full table) and the call tree of every entry point |
 | [api_reference.md](api_reference.md) | Generated: every module, class and function with its signature, line, docstring, calls and callers |
 
 `api_reference.md` and `call_graph.md` are made by [gen_api.py](gen_api.py) from the source (static
@@ -50,7 +50,7 @@ cli/verify_state -> obs/, hrrrcast/channels
 cli/make_forecast_background -> hrrrcast/time_features, obs/operators, and HRRRCast's src/ (resnet, fcst, diffusion_params)
 ```
 
-The full import graph is in [call_graph.md](call_graph.md).
+The imports, from the package overview down to every module, are in [call_graph.md](call_graph.md#module-imports).
 
 ## Entry points
 
