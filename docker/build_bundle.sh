@@ -103,8 +103,13 @@ v=$(docker run --rm --entrypoint cat "$IMG" /opt/hrrrcast/CODE_VERSION)
 echo "code      $v"; [[ $v == *" $SHA "* ]] || die "image code version '$v' is not $SHA"
 docker run --rm --entrypoint grep "$IMG" -q "case NAME" /opt/hrrrcast/docker/entrypoint.sh || die "entrypoint without 'case'"
 docker run --rm "$IMG" cases | sed 's/^/cases     /'
-n=$(docker run --rm --entrypoint python "$IMG" -m ls3dvar.tests.test_bmatrix 2>/dev/null | grep -c '^ok' || true)
-echo "bmatrix   $n of 7 tests ok"; [[ $n == 7 ]] || die "test_bmatrix failed in the image"
+# _entrypoint.sh is micromamba's wrapper: it activates the conda env (python, TensorFlow) and runs the command
+tlog=$(mktemp)
+docker run --rm --entrypoint /usr/local/bin/_entrypoint.sh "$IMG" python -m ls3dvar.tests.test_bmatrix > "$tlog" 2>&1 || true
+n=$(grep -c '^ok' "$tlog" || true)
+echo "bmatrix   $n of 7 tests ok"
+[[ $n == 7 ]] || { grep -v '^[WI]0000' "$tlog" | tail -15 >&2; die "test_bmatrix failed in the image (output above)"; }
+rm -f "$tlog"
 if ((GPUCHECK)); then
   seed=${SEEDS[0]:-}
   [[ -n $seed ]] || die "no data folder for the GPU check (or pass --no-gpu-check)"
