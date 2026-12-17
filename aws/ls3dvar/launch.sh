@@ -120,7 +120,7 @@ cat <<EOF
   run id      $RUN_ID
   code        $REPO  ($VERSION)  -> $CODE_S3
   what        ${CASE:+case $CASE}${CYCLE:+cycle $CYCLE}   control=$CONTROL   env:${RUN_ENV:- none}
-  bundle      $BUNDLE_S3   data seed: ${DATA_SEED:-none (fresh)}
+  bundle      $BUNDLE_S3   data seed: ${DATA_SEED:-none} (staged from scratch if the bundle has no such folder)
   instance    $ITYPE  $AMI  profile $IPROFILE  ${VOLUME} GB  watchdog ${MAX_HOURS} h  $([[ $KEEP == 1 ]] && echo keep || echo terminate)
   results     $OUT_S3/
 EOF

@@ -132,6 +132,6 @@ Not yet measured on AWS: the timings in the bundle README are from the RTX PRO 4
 | `bundle not readable` | check the path (`aws s3 ls s3://mantari-cast1/`), pass `--bundle-s3` |
 | `VcpuLimitExceeded` / `InsufficientInstanceCapacity` | raise the G quota; try `--instance-type g6.xlarge` or `--subnet-id` in another AZ |
 | `status.txt` stays `running` past `--max-hours` | the watchdog stopped it before upload; relaunch with `--keep --key-name` to debug |
-| `failed(rc=3)` | the bundle tar has no `run.sh`, or `--data-seed` names a missing folder |
+| `failed(rc=3)` | the bundle has no `run.sh` (a `--data-seed` folder that is missing is not an error: the run stages its inputs from scratch) |
 | `failed(rc=4)` | Docker can't see the GPU: the AMI is not the Deep Learning Base GPU AMI |
 | analysis fails with `control_vector pca is not available` | the code overlay was skipped: check `CODE_S3` in `run.log` |

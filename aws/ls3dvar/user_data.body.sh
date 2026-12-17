@@ -90,10 +90,10 @@ if [[ -n ${CODE_S3:-} ]]; then
 fi
 
 # ---- 3. data folder ----------------------------------------------------------
-if [[ -n ${DATA_SEED:-} ]]; then
-  [[ -d $B/$DATA_SEED ]] || { echo "no $DATA_SEED in the bundle" >&2; exit 3; }
+if [[ -n ${DATA_SEED:-} && -d $B/$DATA_SEED ]]; then
   mv "$B/$DATA_SEED" "$DATA"                  # staged hours are reused, missing ones staged
 else
+  [[ -n ${DATA_SEED:-} ]] && echo "[data] no $DATA_SEED in the bundle (bundles from build_bundle.sh carry no data): staging from scratch"
   mkdir -p "$DATA"
 fi
 mkdir -p "$DATA/logs"
