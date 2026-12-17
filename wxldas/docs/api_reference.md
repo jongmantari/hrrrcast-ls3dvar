@@ -18,7 +18,7 @@ functions of the package (see the script for what is and isn't resolved).
 - [ls3dvar.cli.large_scale_blend](#ls3dvarclilarge_scale_blend) (254 lines)
 - [ls3dvar.cli.make_forecast_background](#ls3dvarclimake_forecast_background) (263 lines)
 - [ls3dvar.cli.pool_station_reports](#ls3dvarclipool_station_reports) (83 lines)
-- [ls3dvar.cli.run_analysis](#ls3dvarclirun_analysis) (971 lines)
+- [ls3dvar.cli.run_analysis](#ls3dvarclirun_analysis) (972 lines)
 - [ls3dvar.cli.run_cycles](#ls3dvarclirun_cycles) (1072 lines)
 - [ls3dvar.cli.run_forecasts](#ls3dvarclirun_forecasts) (167 lines)
 - [ls3dvar.cli.verify_state](#ls3dvarcliverify_state) (301 lines)
@@ -45,16 +45,16 @@ functions of the package (see the script for what is and isn't resolved).
 - [ls3dvar.obs.types](#ls3dvarobstypes) (119 lines)
 - [ls3dvar.paths](#ls3dvarpaths) (25 lines)
 - [ls3dvar.tests](#ls3dvartests) (2 lines)
-- [ls3dvar.tests.test_bmatrix](#ls3dvarteststest_bmatrix) (213 lines)
+- [ls3dvar.tests.test_bmatrix](#ls3dvarteststest_bmatrix) (214 lines)
 - [ls3dvar.tests.test_decode_parity](#ls3dvarteststest_decode_parity) (315 lines)
 - [ls3dvar.tests.test_encode_decode_roundtrip](#ls3dvarteststest_encode_decode_roundtrip) (385 lines)
 - [ls3dvar.tools](#ls3dvartools) (2 lines)
 - [ls3dvar.tools.bench_analysis](#ls3dvartoolsbench_analysis) (138 lines)
-- [ls3dvar.tools.det_runner](#ls3dvartoolsdet_runner) (55 lines)
+- [ls3dvar.tools.det_runner](#ls3dvartoolsdet_runner) (56 lines)
 - [ls3dvar.tools.gate](#ls3dvartoolsgate) (549 lines)
 - [ls3dvar.tools.inventory](#ls3dvartoolsinventory) (191 lines)
 - [ls3dvar.workflow](#ls3dvarworkflow) (6 lines)
-- [ls3dvar.workflow.core](#ls3dvarworkflowcore) (332 lines)
+- [ls3dvar.workflow.core](#ls3dvarworkflowcore) (333 lines)
 - [ls3dvar.workflow.stages](#ls3dvarworkflowstages) (499 lines)
 
 ## ls3dvar
@@ -495,39 +495,39 @@ called by: `cli.pool_station_reports:<module>`
 
 ## ls3dvar.cli.run_analysis
 
-`wxldas/ls3dvar/cli/run_analysis.py`, 971 lines; runnable: `python -m ls3dvar.cli.run_analysis`
+`wxldas/ls3dvar/cli/run_analysis.py`, 972 lines; runnable: `python -m ls3dvar.cli.run_analysis`
 
-Analysis-time LS-3DVar with T2M / D2M / station-pressure observations.
+One LS-3DVar analysis at the background's valid time: surface stations (T2M, D2M, station pressure, 10 m winds) and MRMS reflectivity pseudo-observations.
 
 Imports from the package: `analysis.bmatrix`, `analysis.diagnostics`, `analysis.solver`, `analysis.state_map`, `hrrrcast.analysis_input`, `hrrrcast.channels`, `hrrrcast.latent`, `obs.diag`, `obs.grid`, `obs.holdout`, `obs.operators`, `obs.pipeline`, `obs.qc`, `obs.types`, `paths`
 
 ### `banner(title)`
 
-line 145. Print a titled separator.
+line 146. Print a titled separator.
 
 called by: `cli.run_analysis:main`
 
 ### `rms(x)`
 
-line 153. Root mean square, as a float.
+line 154. Root mean square, as a float.
 
 called by: `cli.run_analysis:main`
 
 ### `obs_vectors(obs_list, sigma)`
 
-line 158. sigma: scalar, or per-obs array (network error scaling)
+line 159. sigma: scalar, or per-obs array (network error scaling)
 
 called by: `cli.run_analysis:main`
 
 ### `block_spec(b)`
 
-line 180. yaml block -> 'CH:SIGMA:L[:land]'  (accepts the string form or {var, sigma, L, mask})
+line 181. yaml block -> 'CH:SIGMA:L[:land]'  (accepts the string form or {var, sigma, L, mask})
 
 called by: `cli.run_analysis:apply_config_defaults`
 
 ### `apply_config_defaults(ap, args, cfg)`
 
-line 188. fill every option NOT given on the command line from cfg['ls3dvar'] (see CONFIG_ARGS)
+line 189. fill every option NOT given on the command line from cfg['ls3dvar'] (see CONFIG_ARGS)
 
 calls: `cli.run_analysis:block_spec`
 
@@ -535,25 +535,25 @@ called by: `cli.run_analysis:main`
 
 ### `pseudo_settings(args, cfg)`
 
-line 216. pseudo-obs / insertion settings; command-line flags replace the config lists. ls3dvar.pseudo_obs: {enabled, box, channels: [{var, error, floor}]} ls3dvar.insert:     {channels: [..], weight} returns (po_specs [(name, error, floor|None)], box, insert_names [..], insert_weight)
+line 217. pseudo-obs / insertion settings; command-line flags replace the config lists. ls3dvar.pseudo_obs: {enabled, box, channels: [{var, error, floor}]} ls3dvar.insert:     {channels: [..], weight} returns (po_specs [(name, error, floor|None)], box, insert_names [..], insert_weight)
 
 called by: `cli.run_analysis:main`
 
 ### `refc_source_settings(args, cfg)`
 
-line 241. (source 'truth'|'mrms', mrms_dir, field) from --refc-source/--mrms-dir or ls3dvar.refc_source
+line 242. (source 'truth'|'mrms', mrms_dir, field) from --refc-source/--mrms-dir or ls3dvar.refc_source
 
 called by: `cli.run_analysis:main`
 
 ### `load_mrms_refc(mrms_dir, when, field, shape)`
 
-line 250. MRMS REFC (dBZ, NaN = no coverage) on the model grid at analysis time `when`.
+line 251. MRMS REFC (dBZ, NaN = no coverage) on the model grid at analysis time `when`.
 
 called by: `cli.run_analysis:main`
 
 ### `main()`
 
-line 263. One LS-3DVar analysis: settings, background and latent, observations and QC, hold-out, B, minimization, outputs. Step by step in wxldas/docs/run_analysis.md.
+line 264. One LS-3DVar analysis: settings, background and latent, observations and QC, hold-out, B, minimization, outputs. Step by step in wxldas/docs/run_analysis.md.
 
 calls: `analysis.bmatrix:ControlSpaceRuntime.__init__`, `analysis.bmatrix:ControlSpaceRuntime.forecast_only`, `analysis.bmatrix:HybridControlRuntime.__init__`, `analysis.bmatrix:LatentBMatrix.__init__`, `analysis.bmatrix:latent_weight_field`, `analysis.diagnostics:plot_convergence`, `analysis.solver:LS3DVARMultiSolver.__init__`, `analysis.solver:LS3DVARMultiSolver.solve`, `analysis.state_map:AnalysisStateRuntimeTF.__init__`, `analysis.state_map:AnalysisStateRuntimeTF.anchor_error`, `analysis.state_map:AnalysisStateRuntimeTF.gradient_norm`, `cli.run_analysis:apply_config_defaults`, `cli.run_analysis:banner`, `cli.run_analysis:load_mrms_refc`, `cli.run_analysis:obs_vectors`, `cli.run_analysis:pseudo_settings`, `cli.run_analysis:refc_source_settings`, `cli.run_analysis:rms`, `hrrrcast.analysis_input:build_analysis_input`, `hrrrcast.channels:ChannelStats.__init__`, `hrrrcast.channels:ChannelStats.get`, `hrrrcast.channels:channel_names`, `hrrrcast.channels:grid_rotation`, `hrrrcast.channels:resolve_name`, `hrrrcast.channels:unit_of`, `hrrrcast.latent:extract_latent`, `obs.diag:ObsDiag.__init__`, `obs.diag:ObsDiag.add`, `obs.diag:ObsDiag.reject_gross`, `obs.diag:ObsDiag.reject_qc`, `obs.diag:ObsDiag.write`, `obs.diag:write_refc_diag`, `obs.grid:build_station_indices`, `obs.holdout:is_heldout`, `obs.holdout:parse_spec`, `obs.operators:lapse_settings`, `obs.operators:make_lapse_operator`, `obs.operators:make_superob_operator`, `obs.operators:make_wind_operator`, `obs.operators:station_height_offsets`, `obs.operators:superob_boxes`, `obs.pipeline:load_observations`, `obs.qc:ObsQC.__init__`, `obs.qc:ObsQC.apply`, `obs.qc:ObsQC.sigmas`, `obs.types:SurfaceObservationSet.__init__`
 
@@ -1670,77 +1670,77 @@ Parity tests (run as modules; exit code 0 = pass).
 
 ## ls3dvar.tests.test_bmatrix
 
-`wxldas/ls3dvar/tests/test_bmatrix.py`, 213 lines; runnable: `python -m ls3dvar.tests.test_bmatrix`
+`wxldas/ls3dvar/tests/test_bmatrix.py`, 214 lines; runnable: `python -m ls3dvar.tests.test_bmatrix`
 
-Unit tests for ls3dvar/analysis/bmatrix.py (no model weights, CPU is fine): python -m ls3dvar.tests.test_bmatrix        or        pytest ls3dvar/tests/test_bmatrix.py
+Unit tests for ls3dvar/analysis/bmatrix.py (no model weights, CPU is fine). Run with
 
 Imports from the package: `analysis.bmatrix`
 
 ### `_latent(seed=0)`
 
-line 23. Synthetic latent (1, NY, NX, C): 4 dominant cross-channel modes plus small noise.
+line 24. Synthetic latent (1, NY, NX, C): 4 dominant cross-channel modes plus small noise.
 
 called by: `tests.test_bmatrix:test_blocks_only_unchanged`, `tests.test_bmatrix:test_channel_eofs`, `tests.test_bmatrix:test_control_space_runtime`, `tests.test_bmatrix:test_hybrid_split_and_gradient`, `tests.test_bmatrix:test_latent_bmatrix_and_eof_file`, `tests.test_bmatrix:test_latent_sea_weight`
 
 ### class `FakeRuntime`
 
-line 31. x(z) = x_b + linear 'decode' of (z - z_b): stands in for AnalysisStateRuntimeTF
+line 32. x(z) = x_b + linear 'decode' of (z - z_b): stands in for AnalysisStateRuntimeTF
 
 #### `FakeRuntime.__init__(self, latent_b)`
 
-line 34. Background latent, zero x_b, and a random linear map P from latent channels to state channels.
+line 35. Background latent, zero x_b, and a random linear map P from latent channels to state channels.
 
 called by: `tests.test_bmatrix:test_blocks_only_unchanged`, `tests.test_bmatrix:test_control_space_runtime`, `tests.test_bmatrix:test_hybrid_split_and_gradient`, `tests.test_bmatrix:test_latent_sea_weight`
 
 #### `FakeRuntime.analysis_state(self, z, state)`
 
-line 40. Linear 'decode' of z - z_b: project with P and upsample by nearest neighbour.
+line 41. Linear 'decode' of z - z_b: project with P and upsample by nearest neighbour.
 
 ### `test_channel_eofs()`
 
-line 46. channel_eofs: orthonormal EOFs, eigenvalues in descending order, the 4 dominant modes carry over 90 percent of the variance, all modes 100 percent, nmodes capped at C.
+line 47. channel_eofs: orthonormal EOFs, eigenvalues in descending order, the 4 dominant modes carry over 90 percent of the variance, all modes 100 percent, nmodes capped at C.
 
 calls: `analysis.bmatrix:channel_eofs`, `tests.test_bmatrix:_latent`
 
 ### `test_smoother_preserves_variance()`
 
-line 62. gaussian_kernel_1d has unit sum of squares, so smoothing white noise keeps unit variance; L = 0 leaves the field unchanged.
+line 63. gaussian_kernel_1d has unit sum of squares, so smoothing white noise keeps unit variance; L = 0 leaves the field unchanged.
 
 calls: `analysis.bmatrix:gaussian_kernel_1d`, `analysis.bmatrix:gaussian_smooth`
 
 ### `test_latent_bmatrix_and_eof_file()`
 
-line 75. LatentBMatrix: control shape, B^(1/2) is linear, EOFs written with eof_save and read with eof_file (or LS3DVAR_EOF_FILE) give the same B, a channel-count mismatch raises.
+line 76. LatentBMatrix: control shape, B^(1/2) is linear, EOFs written with eof_save and read with eof_file (or LS3DVAR_EOF_FILE) give the same B, a channel-count mismatch raises.
 
 calls: `analysis.bmatrix:LatentBMatrix.__init__`, `analysis.bmatrix:LatentBMatrix.sqrt_apply`, `analysis.bmatrix:load_eofs`, `analysis.bmatrix:save_eofs`, `tests.test_bmatrix:_latent`
 
 ### `test_control_space_runtime()`
 
-line 108. ControlSpaceRuntime is anchored: v = 0 gives x = x_b.
+line 109. ControlSpaceRuntime is anchored: v = 0 gives x = x_b.
 
 calls: `analysis.bmatrix:ControlSpaceRuntime.__init__`, `analysis.bmatrix:LatentBMatrix.__init__`, `tests.test_bmatrix:FakeRuntime.__init__`, `tests.test_bmatrix:_latent`
 
 ### `_blocks()`
 
-line 117. Two test blocks: T2M with a land mask on the left half of the grid, and PRES unmasked.
+line 118. Two test blocks: T2M with a land mask on the left half of the grid, and PRES unmasked.
 
 called by: `tests.test_bmatrix:test_blocks_only_unchanged`, `tests.test_bmatrix:test_hybrid_split_and_gradient`, `tests.test_bmatrix:test_latent_sea_weight`
 
 ### `test_hybrid_split_and_gradient()`
 
-line 124. HybridControlRuntime splits the control into latent and block parts, masks the land block, and gives gradients through both parts.
+line 125. HybridControlRuntime splits the control into latent and block parts, masks the land block, and gives gradients through both parts.
 
 calls: `analysis.bmatrix:HybridControlRuntime.__init__`, `analysis.bmatrix:HybridControlRuntime.to_latent`, `analysis.bmatrix:LatentBMatrix.__init__`, `tests.test_bmatrix:FakeRuntime.__init__`, `tests.test_bmatrix:_blocks`, `tests.test_bmatrix:_latent`
 
 ### `test_blocks_only_unchanged()`
 
-line 158. With bmat None the hybrid has only block controls and leaves the latent at z_b.
+line 159. With bmat None the hybrid has only block controls and leaves the latent at z_b.
 
 calls: `analysis.bmatrix:HybridControlRuntime.__init__`, `analysis.bmatrix:HybridControlRuntime.to_latent`, `tests.test_bmatrix:FakeRuntime.__init__`, `tests.test_bmatrix:_blocks`, `tests.test_bmatrix:_latent`
 
 ### `test_latent_sea_weight()`
 
-line 167. latent_weight_field: off at weight 1, land 1 and sea `weight` on the masked channels only, and a monotone coastal taper.
+line 168. latent_weight_field: off at weight 1, land 1 and sea `weight` on the masked channels only, and a monotone coastal taper.
 
 calls: `analysis.bmatrix:ControlSpaceRuntime.__init__`, `analysis.bmatrix:HybridControlRuntime.__init__`, `analysis.bmatrix:LatentBMatrix.__init__`, `analysis.bmatrix:latent_weight_field`, `tests.test_bmatrix:FakeRuntime.__init__`, `tests.test_bmatrix:_blocks`, `tests.test_bmatrix:_latent`
 
@@ -1925,13 +1925,13 @@ called by: `tools.bench_analysis:<module>`
 
 ## ls3dvar.tools.det_runner
 
-`wxldas/ls3dvar/tools/det_runner.py`, 55 lines
+`wxldas/ls3dvar/tools/det_runner.py`, 56 lines
 
-deterministic runner (same as the one ls3dvar/tools/gate.py writes; used by scripts/cycle_ls3dvar.sh with DETERMINISTIC=1)
+Deterministic runner: runs a module as python -m would, with TensorFlow's nearest-neighbour upsampling swapped for an exact equivalent whose gradient is deterministic. workflow.core.Steps launches every step through it when experiment.deterministic is true.
 
 ### `_resize(images, size, method='bilinear', preserve_aspect_ratio=False, antialias=False, name=None)`
 
-line 28. tf.image.resize replacement: exact integer nearest-neighbour upsampling as tf.repeat (checked once per shape against the original), everything else passed through.
+line 29. tf.image.resize replacement: exact integer nearest-neighbour upsampling as tf.repeat (checked once per shape against the original), everything else passed through.
 
 
 ## ls3dvar.tools.gate
@@ -2107,45 +2107,45 @@ Workflow helpers for the experiment drivers (cli/run_cycles.py, cli/run_forecast
 
 ## ls3dvar.workflow.core
 
-`wxldas/ls3dvar/workflow/core.py`, 332 lines
+`wxldas/ls3dvar/workflow/core.py`, 333 lines
 
-Shared pieces of the experiment drivers:
+Shared pieces of the experiment drivers (run_cycles, run_forecasts): the step runner, config expansion, times and the code version.
 
 Imports from the package: `paths`
 
 ### `parse_time(s)`
 
-line 41. '2026-08-11T00', '2026-08-11T00Z', '2026-08-11 00:00', '20260811T00Z' -> aware UTC datetime
+line 42. '2026-08-11T00', '2026-08-11T00Z', '2026-08-11 00:00', '20260811T00Z' -> aware UTC datetime
 
 called by: `cli.run_cycles:Experiment.__init__`, `cli.run_cycles:cmd_import_old`, `cli.run_forecasts:main`
 
 ### `cycstr(t)`
 
-line 52. 20260811T00Z: cycle folder names (obsdb, reference, experiments)
+line 53. 20260811T00Z: cycle folder names (obsdb, reference, experiments)
 
 called by: `cli.run_cycles:Cycler.analysis`, `cli.run_cycles:Cycler.background`, `cli.run_cycles:Cycler.blend`, `cli.run_cycles:Cycler.cycle_config`, `cli.run_cycles:Cycler.forecasts`, `cli.run_cycles:Cycler.run`, `cli.run_cycles:Cycler.verify`, `cli.run_cycles:cmd_check`, `cli.run_cycles:cmd_import_old`, `cli.run_forecasts:main`, `workflow.stages:Stages.any_reference`, `workflow.stages:Stages.check_lines`, `workflow.stages:Stages.cycles_done`, `workflow.stages:Stages.dereference`, `workflow.stages:Stages.done`, `workflow.stages:Stages.prep_command`, `workflow.stages:Stages.run_prep`
 
 ### `ymd_hh(t)`
 
-line 57. 20260811_00: npz file tags (hrrr_20260811_00.npz)
+line 58. 20260811_00: npz file tags (hrrr_20260811_00.npz)
 
 called by: `cli.run_cycles:Cycler.analysis`, `cli.run_cycles:Cycler.background`, `cli.run_cycles:Cycler.blend`, `cli.run_cycles:Cycler.cycle_config`, `cli.run_cycles:Cycler.forecasts`, `cli.run_cycles:Cycler.run`, `cli.run_cycles:Cycler.verify`, `cli.run_cycles:cmd_check`, `cli.run_forecasts:main`, `workflow.stages:Stages.any_reference`, `workflow.stages:Stages.done`
 
 ### `hours(start, end, every=1)`
 
-line 62. Datetimes from start to end inclusive, every `every` hours.
+line 63. Datetimes from start to end inclusive, every `every` hours.
 
 called by: `cli.run_cycles:Cycler.run`, `cli.run_forecasts:main`, `workflow.stages:Stages.cycles_done`, `workflow.stages:Stages.hours_for`, `workflow.stages:Stages.needed`, `workflow.stages:Stages.run_prep`
 
 ### `_sub(value, names, strict)`
 
-line 74. Replace ${name} in one string from `names` or the environment; with strict, an unknown name is an error.
+line 75. Replace ${name} in one string from `names` or the environment; with strict, an unknown name is an error.
 
 called by: `workflow.core:expand`
 
 ### `expand(value, names, strict=True)`
 
-line 95. replace ${name} by names[name] (or the environment), recursively, in every string
+line 96. replace ${name} by names[name] (or the environment), recursively, in every string
 
 calls: `workflow.core:_sub`
 
@@ -2153,7 +2153,7 @@ called by: `cli.run_cycles:Experiment.__init__`, `workflow.core:resolve_paths`
 
 ### `resolve_paths(paths)`
 
-line 104. expand the paths section against itself (paths may refer to each other, in any order)
+line 105. expand the paths section against itself (paths may refer to each other, in any order)
 
 calls: `workflow.core:expand`
 
@@ -2161,37 +2161,37 @@ called by: `cli.run_cycles:Experiment.__init__`
 
 ### `deep_merge(base, over)`
 
-line 115. dicts merge recursively; anything else in `over` replaces
+line 116. dicts merge recursively; anything else in `over` replaces
 
 called by: `cli.run_cycles:Experiment.__init__`, `cli.run_cycles:Experiment.analysis_base`, `workflow.stages:Stages.post_config`
 
 ### `load_yaml(path)`
 
-line 123. Read a YAML file ({} for an empty file).
+line 124. Read a YAML file ({} for an empty file).
 
 called by: `cli.run_cycles:Experiment.__init__`, `cli.run_cycles:Experiment.analysis_base`, `cli.run_cycles:cmd_import_old`, `cli.run_cycles:cmd_init`, `cli.run_forecasts:main`, `workflow.stages:Stages.post_config`
 
 ### `save_yaml(obj, path)`
 
-line 129. Write a YAML file, keeping key order.
+line 130. Write a YAML file, keeping key order.
 
 called by: `cli.run_cycles:Cycler.cycle_config`, `cli.run_cycles:Cycler.run`, `cli.run_forecasts:main`, `workflow.stages:Stages.post_config`
 
 ### `git_commit(repo)`
 
-line 136. Short commit of the repository, or 'nogit' (always in the container: the image has no .git).
+line 137. Short commit of the repository, or 'nogit' (always in the container: the image has no .git).
 
 called by: `workflow.core:code_version`
 
 ### `git_dirty(repo)`
 
-line 146. True when tracked files of the repository have uncommitted changes.
+line 147. True when tracked files of the repository have uncommitted changes.
 
 called by: `cli.run_cycles:cmd_check`, `cli.run_forecasts:main`
 
 ### `code_version(code, repo, deterministic)`
 
-line 156. same format as scripts/cycle_ls3dvar.sh writes into code_version.txt
+line 157. same format as scripts/cycle_ls3dvar.sh writes into code_version.txt
 
 calls: `workflow.core:git_commit`
 
@@ -2199,51 +2199,51 @@ called by: `cli.run_cycles:Cycler.run`, `cli.run_cycles:cmd_check`, `cli.run_cyc
 
 ### class `StepFailed`(RuntimeError)
 
-line 162. Raised by Steps.run when a step fails after its last try.
+line 163. Raised by Steps.run when a step fails after its last try.
 
 ### class `Steps`
 
-line 167. Run one module per process, as `python -m MODULE args` (or through det_runner.py).
+line 168. Run one module per process, as `python -m MODULE args` (or through det_runner.py).
 
 #### `Steps.__init__(self, repo, python=None, deterministic=True, timeout=900, retries=3, retry_wait=20, kill_after=30, env=None, progress_file=None, echo=print)`
 
-line 177. Set the environment (deterministic TF flags when asked), timeouts and retries, locate tools/det_runner.py, and install SIGTERM / SIGINT handlers.
+line 178. Set the environment (deterministic TF flags when asked), timeouts and retries, locate tools/det_runner.py, and install SIGTERM / SIGINT handlers.
 
 called by: `cli.run_cycles:Cycler.__init__`, `cli.run_forecasts:main`
 
 #### `Steps._stop(self, signum, frame)`
 
-line 207. Signal handler: kill the running step, record 'stopped' in progress.json, exit.
+line 208. Signal handler: kill the running step, record 'stopped' in progress.json, exit.
 
 calls: `workflow.core:Steps._kill`, `workflow.core:Steps.progress`
 
 #### `Steps._kill(self, p)`
 
-line 214. SIGTERM to the process group of p, SIGKILL after kill_after seconds.
+line 215. SIGTERM to the process group of p, SIGKILL after kill_after seconds.
 
 called by: `workflow.core:Steps._stop`, `workflow.core:Steps.run`
 
 #### `Steps.command(self, module, args)`
 
-line 227. The command line of a step: python -m MODULE args, or python det_runner.py MODULE args when deterministic.
+line 228. The command line of a step: python -m MODULE args, or python det_runner.py MODULE args when deterministic.
 
 called by: `workflow.core:Steps.run`
 
 #### `Steps.progress(self, **kw)`
 
-line 235. Update progress.json (cycle, step, state, pid, time) for status and stop.
+line 236. Update progress.json (cycle, step, state, pid, time) for status and stop.
 
 called by: `workflow.core:Steps._stop`, `workflow.core:Steps.run`
 
 #### `Steps._echo_new(self, log, pos, partial, watch, prefix, final=False)`
 
-line 246. echo the lines added to `log` since byte `pos` that match `watch`
+line 247. echo the lines added to `log` since byte `pos` that match `watch`
 
 called by: `workflow.core:Steps.run`
 
 #### `Steps.run(self, name, module, args, log, append=False, retry=True, watch=None, prefix='    ', poll=1.0, timeout=None, timeout_name='runtime.step_timeout', cmd=None, cw...)`
 
-line 264. run MODULE ARGS with stdout+stderr into `log`; raises StepFailed after the last try. watch: compiled regex; matching log lines are echoed while the step runs. cmd:   a full command line instead of MODULE ARGS (scripts: prep / post stages); cwd / env: its working directory and extra environment variables. Returns the run time [s] of the successful try.
+line 265. run MODULE ARGS with stdout+stderr into `log`; raises StepFailed after the last try. watch: compiled regex; matching log lines are echoed while the step runs. cmd:   a full command line instead of MODULE ARGS (scripts: prep / post stages); cwd / env: its working directory and extra environment variables. Returns the run time [s] of the successful try.
 
 calls: `workflow.core:StepFailed`, `workflow.core:Steps._echo_new`, `workflow.core:Steps._kill`, `workflow.core:Steps.command`, `workflow.core:Steps.progress`, `workflow.core:fmt_seconds`
 
@@ -2251,13 +2251,13 @@ called by: `cli.run_forecasts:main`
 
 ### `fmt_seconds(s)`
 
-line 319. Seconds as '2m07s'.
+line 320. Seconds as '2m07s'.
 
 called by: `cli.run_cycles:Cycler.analysis`, `cli.run_cycles:Cycler.background`, `cli.run_cycles:Cycler.forecasts`, `cli.run_forecasts:main`, `workflow.core:Steps.run`, `workflow.stages:Stages._run`, `workflow.stages:run_push`
 
 ### `pid_alive(pid)`
 
-line 325. True when a process with this pid exists.
+line 326. True when a process with this pid exists.
 
 called by: `cli.run_cycles:cmd_check`, `cli.run_cycles:cmd_run`, `cli.run_cycles:cmd_status`, `cli.run_cycles:cmd_stop`
 

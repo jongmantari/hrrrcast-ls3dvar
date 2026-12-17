@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # ls3dvar/cli/run_analysis.py  (extracted from mantari/workflows/test_ls3dvar_analysis_t2m_d2m_ps.py)
 """
-Analysis-time LS-3DVar with T2M / D2M / station-pressure observations.
+One LS-3DVar analysis at the background's valid time: surface stations (T2M, D2M, station
+pressure, 10 m winds) and MRMS reflectivity pseudo-observations.
 
     background  x_b      = hrrr model_input (normalized)          -- NO forecast
     control     z        = encoder latent of the analysis input

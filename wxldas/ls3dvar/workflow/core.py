@@ -1,7 +1,8 @@
 """
 ls3dvar/workflow/core.py
 
-Shared pieces of the experiment drivers:
+Shared pieces of the experiment drivers (run_cycles, run_forecasts): the step runner, config
+expansion, times and the code version.
 
     Steps         runs one module per process: timeout, retries, process-group kill,
                   deterministic launch (tools/det_runner.py), stop-signal handling

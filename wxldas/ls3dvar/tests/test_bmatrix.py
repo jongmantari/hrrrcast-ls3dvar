@@ -1,5 +1,6 @@
 """
-Unit tests for ls3dvar/analysis/bmatrix.py (no model weights, CPU is fine):
+Unit tests for ls3dvar/analysis/bmatrix.py (no model weights, CPU is fine). Run with
+
     python -m ls3dvar.tests.test_bmatrix        or        pytest ls3dvar/tests/test_bmatrix.py
 """
 from __future__ import annotations

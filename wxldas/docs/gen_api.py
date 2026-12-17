@@ -305,6 +305,57 @@ def nid(name):
     return name.replace(".", "_")
 
 
+GUIDE_PAGE = {"hrrrcast": "hrrrcast.md", "obs": "obs.md", "analysis": "analysis.md", "cli": "cli.md",
+              "workflow": "workflow.md", "tools": "tools_tests.md", "tests": "tools_tests.md", "paths": "tools_tests.md"}
+PKG_SUMMARY = {
+    "tests": "Unit test of the B matrices (CPU) and the two model parity tests (weights needed)",
+    "tools": "Development tools: benchmark, deterministic runner, regression gate, code inventory",
+    "cli": "The command-line programs: cycling driver, one analysis, forecasts, verification, helpers",
+    "workflow": "Helpers of the cycling driver: config expansion, step runner, optional prep/post stages",
+    "analysis": "The variational problem: latent-to-state map, B matrices and control vectors, solver, plots",
+    "obs": "Observations: IODA reader, time window, operators H(x), gross check, QC, hold-out, diagnostics",
+    "hrrrcast": "The HRRRCast network taken apart: input builder, encoder, decoder, tail, channel names and stats",
+    "paths": "Repository locations: repo root, src/, model path, default config",
+}
+
+
+def gh_slug(heading):
+    """GitHub's anchor for a markdown heading."""
+    h = re.sub(r"[^\w\- ]", "", heading.strip().lower())
+    return h.replace(" ", "-")
+
+
+def guide_link(name):
+    """Link (relative to wxldas/docs) to the hand-written section of a module."""
+    pkg, short = package_of(name), name.split(".")[-1]
+    if name == "ls3dvar.cli.run_analysis":
+        return "run_analysis.md"
+    page = GUIDE_PAGE.get(pkg)
+    if page is None:
+        return None
+    text = (HERE / page).read_text()
+    for h in re.findall(r"^#{2,3} (.+)$", text, re.M):
+        if re.search(rf"(^|[\s,]){re.escape(short)}\.py\b", h) or h.strip() == short:
+            return f"{page}#{gh_slug(h)}"
+    if pkg in ("tests", "tools"):
+        return f"{page}#{pkg}"
+    return page
+
+
+def summary_of(m, limit=170):
+    """First sentence of a module docstring, safe for a table cell."""
+    text = first_paragraph(m.doc, 1000)
+    cut = re.search(r"(?<=[a-z0-9)\]])\.(\s|$)", text)
+    text = text[: cut.start() + 1] if cut else text
+    text = text if len(text) <= limit else text[: limit - 3] + "..."
+    return text.replace("|", "\\|") or "(no docstring)"
+
+
+def doc_links(name):
+    g = guide_link(name)
+    return (f"[guide]({g})" if g else "") + (" · " if g else "") + f"[API](api_reference.md#{anchor(name)})"
+
+
 def import_graphs(mods):
     """Mermaid diagrams and a table of the module imports, at package and at module level."""
     deps = {}
@@ -326,16 +377,23 @@ def import_graphs(mods):
             if a != b:
                 count[(a, b)] += 1
     out = ["### Packages", "",
-           "An arrow means modules of one package import modules of the other; the number is how many",
-           "module-to-module imports it stands for. Top to bottom: entry points and tests, then the analysis,",
-           "the observations and the HRRRCast model.", "", "```mermaid", "flowchart TB"]
+           "An arrow from A to B means modules in A import modules in B. The number on the arrow counts those",
+           "imports, module to module: `cli -->|15| obs` is 15 import lines from `cli/` modules to `obs/` modules",
+           "(`run_analysis` imports 7 `obs` modules, `verify_state` 7, `make_forecast_background` 1). A large",
+           "number means the two packages are closely tied. Top to bottom: tests and tools, the command-line",
+           "programs, then the analysis, the observations and the HRRRCast model.", "", "```mermaid", "flowchart TB"]
     for p in pk:
         out.append(f'  {p}["{p}/ ({len(members[p])} modules)"]' if p != "paths" else '  paths["paths.py"]')
     for (a, b), n in sorted(count.items(), key=lambda kv: (pk.index(kv[0][0]), pk.index(kv[0][1]))):
         out.append(f"  {a} -->|{n}| {b}")
-    out += ["```", ""]
+    out += ["```", "", "| Package | What it holds | Guide |", "|---|---|---|"]
+    for p in pk:
+        page = GUIDE_PAGE.get(p)
+        link = guide_link("ls3dvar.paths") if p == "paths" else (f"{page}#{p}" if p in ("tests", "tools") else page)
+        out.append(f"| `{p}{'' if p == 'paths' else '/'}` | {PKG_SUMMARY.get(p, '')} | [{link.split('#')[0]}]({link}) |")
+    out.append("")
 
-    # 2. one diagram per package
+    # 2. one diagram per package, with a table linking each module to its docs
     for p in pk:
         if p == "paths":
             continue
@@ -357,12 +415,15 @@ def import_graphs(mods):
         for n in members[p]:
             for q in sorted(outer[n], key=lambda q: pk.index(q) if q in pk else 99):
                 out.append(f"  {nid(n)} -.-> ext_{q}")
-        out += ["```", ""]
-        if not inner and not used:
-            out[-3:-1] = []
+        out += ["```", "", "| Module | What it does | Docs |", "|---|---|---|"]
+        for n in members[p]:
+            out.append(f"| `{n.split('.')[-1]}` | {summary_of(mods[n])} | {doc_links(n)} |")
+        out.append("")
 
     # 3. table
-    out += ["### Every module's imports", "", "| Module | Imports (package modules) |", "|---|---|"]
+    out += ["### Every module's imports", "", "Solid arrows in the package diagrams are imports inside the package; dotted",
+            "arrows go to other packages. The full list, module by module:", "",
+            "| Module | Imports (package modules) |", "|---|---|"]
     for p in pk:
         for n in members[p]:
             ds = ", ".join(f"`{d.removeprefix('ls3dvar.')}`" for d in deps[n]) or "(none)"
@@ -388,7 +449,7 @@ def write_graph(mods, edges):
         if ep not in mods:
             continue
         root = (ep, "main") if "main" in mods[ep].defs else (ep, "<module>")
-        out += [f"### {ep}", "", "```"]
+        out += [f"### {ep}", "", f"{summary_of(mods[ep])} Docs: {doc_links(ep)}.", "", "```"]
         seen = set()
 
         def walk(node, depth, prefix):

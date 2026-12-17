@@ -12,9 +12,11 @@ Three levels: the packages and how they depend on each other; each package with 
 
 ### Packages
 
-An arrow means modules of one package import modules of the other; the number is how many
-module-to-module imports it stands for. Top to bottom: entry points and tests, then the analysis,
-the observations and the HRRRCast model.
+An arrow from A to B means modules in A import modules in B. The number on the arrow counts those
+imports, module to module: `cli -->|15| obs` is 15 import lines from `cli/` modules to `obs/` modules
+(`run_analysis` imports 7 `obs` modules, `verify_state` 7, `make_forecast_background` 1). A large
+number means the two packages are closely tied. Top to bottom: tests and tools, the command-line
+programs, then the analysis, the observations and the HRRRCast model.
 
 ```mermaid
 flowchart TB
@@ -39,6 +41,17 @@ flowchart TB
   analysis -->|2| hrrrcast
 ```
 
+| Package | What it holds | Guide |
+|---|---|---|
+| `tests/` | Unit test of the B matrices (CPU) and the two model parity tests (weights needed) | [tools_tests.md](tools_tests.md#tests) |
+| `tools/` | Development tools: benchmark, deterministic runner, regression gate, code inventory | [tools_tests.md](tools_tests.md#tools) |
+| `cli/` | The command-line programs: cycling driver, one analysis, forecasts, verification, helpers | [cli.md](cli.md) |
+| `workflow/` | Helpers of the cycling driver: config expansion, step runner, optional prep/post stages | [workflow.md](workflow.md) |
+| `analysis/` | The variational problem: latent-to-state map, B matrices and control vectors, solver, plots | [analysis.md](analysis.md) |
+| `obs/` | Observations: IODA reader, time window, operators H(x), gross check, QC, hold-out, diagnostics | [obs.md](obs.md) |
+| `hrrrcast/` | The HRRRCast network taken apart: input builder, encoder, decoder, tail, channel names and stats | [hrrrcast.md](hrrrcast.md) |
+| `paths` | Repository locations: repo root, src/, model path, default config | [tools_tests.md](tools_tests.md#pathspy) |
+
 ### tests/
 
 ```mermaid
@@ -58,6 +71,12 @@ flowchart LR
   ls3dvar_tests_test_encode_decode_roundtrip -.-> ext_hrrrcast
 ```
 
+| Module | What it does | Docs |
+|---|---|---|
+| `test_bmatrix` | Unit tests for ls3dvar/analysis/bmatrix.py (no model weights, CPU is fine). | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_bmatrix) |
+| `test_decode_parity` | Encode -> process -> decode parity test (NO forecast tail). | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_decode_parity) |
+| `test_encode_decode_roundtrip` | Encode -> decode round trip, set up so HRRRCast acts as a denoiser of the input state instead of a forecaster. | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_encode_decode_roundtrip) |
+
 ### tools/
 
 ```mermaid
@@ -71,6 +90,13 @@ flowchart LR
   ext_paths[["paths.py"]]
   ls3dvar_tools_bench_analysis -.-> ext_paths
 ```
+
+| Module | What it does | Docs |
+|---|---|---|
+| `bench_analysis` | Where does the analysis time go? Runs a few L-BFGS evaluations of ONE cycle's analysis under several variants and reports setup time and seconds per evaluation. | [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsbench_analysis) |
+| `det_runner` | Deterministic runner: runs a module as python -m would, with TensorFlow's nearest-neighbour upsampling swapped for an exact equivalent whose gradient is deterministic. | [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsdet_runner) |
+| `gate` | Safety gate for the incremental LS-3DVar cleanup. | [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsgate) |
+| `inventory` | Read-only inventory of the mantari package for the LS-3DVar cleanup. | [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsinventory) |
 
 ### cli/
 
@@ -105,6 +131,16 @@ flowchart LR
   ls3dvar_cli_verify_state -.-> ext_hrrrcast
 ```
 
+| Module | What it does | Docs |
+|---|---|---|
+| `large_scale_blend` | Large-scale blending of the cycled HRRRCast background toward GFS (RRFS-style), to stop upper-air drift when only surface observations are assimilated. | [guide](cli.md#large_scale_blend) · [API](api_reference.md#ls3dvarclilarge_scale_blend) |
+| `make_forecast_background` | Build an LS-3DVar BACKGROUND npz from a short HRRRCast forecast. | [guide](cli.md#make_forecast_background) · [API](api_reference.md#ls3dvarclimake_forecast_background) |
+| `pool_station_reports` | Pool the per-station reports of K-fold (or multi-seed) LS-3DVar runs and score every station on the runs where it was HELD OUT. | [guide](cli.md#pool_station_reports) · [API](api_reference.md#ls3dvarclipool_station_reports) |
+| `run_analysis` | One LS-3DVar analysis at the background's valid time: surface stations (T2M, D2M, station pressure, 10 m winds) and MRMS reflectivity pseudo-observations. | [guide](run_analysis.md) · [API](api_reference.md#ls3dvarclirun_analysis) |
+| `run_cycles` | LS-3DVar cycling experiment from ONE YAML file: background, optional GFS blend, analysis, forecasts and verification for every hour in [start, end]. | [guide](cli.md#run_cycles) · [API](api_reference.md#ls3dvarclirun_cycles) |
+| `run_forecasts` | HRRRCast forecasts of a given length for every init time in a range. | [guide](cli.md#run_forecasts) · [API](api_reference.md#ls3dvarclirun_forecasts) |
+| `verify_state` | Verify one or more model states (hrrr-npz format, normalized model_input) against observations and an optional gridded reference, at the state's valid time (init_datet... | [guide](cli.md#verify_state) · [API](api_reference.md#ls3dvarcliverify_state) |
+
 ### workflow/
 
 ```mermaid
@@ -117,6 +153,11 @@ flowchart LR
   ls3dvar_workflow_stages --> ls3dvar_workflow_core
   ls3dvar_workflow_core -.-> ext_paths
 ```
+
+| Module | What it does | Docs |
+|---|---|---|
+| `core` | Shared pieces of the experiment drivers (run_cycles, run_forecasts): the step runner, config expansion, times and the code version. | [guide](workflow.md#corepy) · [API](api_reference.md#ls3dvarworkflowcore) |
+| `stages` | Prep and post stages of run_cycles.py: they run the data-directory scripts as they are, for the hours an experiment needs, and skip what already exists. | [guide](workflow.md#stagespy) · [API](api_reference.md#ls3dvarworkflowstages) |
 
 ### analysis/
 
@@ -131,6 +172,13 @@ flowchart LR
   ext_hrrrcast[["hrrrcast/"]]
   ls3dvar_analysis_state_map -.-> ext_hrrrcast
 ```
+
+| Module | What it does | Docs |
+|---|---|---|
+| `bmatrix` | Background-error structures for LS-3DVar control vectors. | [guide](analysis.md#bmatrixpy) · [API](api_reference.md#ls3dvaranalysisbmatrix) |
+| `diagnostics` | Convergence plots and innovation summaries for LS-3DVar. | [guide](analysis.md#diagnosticspy) · [API](api_reference.md#ls3dvaranalysisdiagnostics) |
+| `solver` | L-BFGS-B LS-3DVar solver for any number of observation groups. | [guide](analysis.md#solverpy) · [API](api_reference.md#ls3dvaranalysissolver) |
+| `state_map` | Latent -> analysis-time state map for LS-3DVar (fully differentiable). | [guide](analysis.md#state_mappy) · [API](api_reference.md#ls3dvaranalysisstate_map) |
 
 ### obs/
 
@@ -155,6 +203,19 @@ flowchart LR
   ls3dvar_obs_pipeline --> ls3dvar_obs_time_window
 ```
 
+| Module | What it does | Docs |
+|---|---|---|
+| `diag` | Per-observation diagnostics for one LS-3DVar analysis: O-B and O-A for every observation that reached the analysis (after the time window), including held-out and reje... | [guide](obs.md#diagpy) · [API](api_reference.md#ls3dvarobsdiag) |
+| `grid` | Station positions to model grid indices. | [guide](obs.md#gridpy) · [API](api_reference.md#ls3dvarobsgrid) |
+| `gross_filter` | Gross error check on innovations: a threshold per variable, or a percentile. | [guide](obs.md#gross_filterpy) · [API](api_reference.md#ls3dvarobsgross_filter) |
+| `holdout` | Stable station-based hold-out: a station belongs to fold crc32(station_id) % K, independent of which other stations report, the cycle, or the grid. | [guide](obs.md#holdoutpy) · [API](api_reference.md#ls3dvarobsholdout) |
+| `ioda` | Read surface observations from IODA files (or JSON or a manual list) into a SurfaceObservationSet. | [guide](obs.md#iodapy) · [API](api_reference.md#ls3dvarobsioda) |
+| `operators` | Observation operators H(x): T2M, D2M, station pressure (height corrected), 10 m winds (grid rotation), generic channels and REFC superobs. | [guide](obs.md#operatorspy) · [API](api_reference.md#ls3dvarobsoperators) |
+| `pipeline` | load_observations: read the providers, apply the time window, map stations to the grid, and organize the result per variable. | [guide](obs.md#pipelinepy) · [API](api_reference.md#ls3dvarobspipeline) |
+| `qc` | Tighter observation QC for LS-3DVar, applied after the background check (ObservationFilter). | [guide](obs.md#qcpy) · [API](api_reference.md#ls3dvarobsqc) |
+| `time_window` | Time handling for analysis-time LS-3DVar. | [guide](obs.md#time_windowpy) · [API](api_reference.md#ls3dvarobstime_window) |
+| `types` | Surface observation containers. | [guide](obs.md#typespy) · [API](api_reference.md#ls3dvarobstypes) |
+
 ### hrrrcast/
 
 ```mermaid
@@ -173,7 +234,22 @@ flowchart LR
   ls3dvar_hrrrcast_analysis_input --> ls3dvar_hrrrcast_time_features
 ```
 
+| Module | What it does | Docs |
+|---|---|---|
+| `analysis_input` | HRRRCast input for ANALYSIS-TIME LS-3DVar (no forecast). | [guide](hrrrcast.md#analysis_inputpy) · [API](api_reference.md#ls3dvarhrrrcastanalysis_input) |
+| `channels` | Channel lookup, normalization statistics and wind-grid geometry for the HRRRCast state (hrrr npz: pl_vars x levels, then sfc_vars; normalized). | [guide](hrrrcast.md#channelspy) · [API](api_reference.md#ls3dvarhrrrcastchannels) |
+| `decoder` | HRRRCast decoder in TensorFlow, differentiable: the latent (processor output) to the refine output, used by analysis.state_map for x(z). | [guide](hrrrcast.md#decoderpy) · [API](api_reference.md#ls3dvarhrrrcastdecoder) |
+| `decoder_numpy` | HRRRCast decoder returning numpy arrays; used by the parity tests only. | [guide](hrrrcast.md#encoderpy-processorpy-decoder_numpypy-tests-only) · [API](api_reference.md#ls3dvarhrrrcastdecoder_numpy) |
+| `encoder` | HRRRCast encoder alone (input to encoder_2_maxpooling); used by the parity tests. | [guide](hrrrcast.md#encoderpy-processorpy-decoder_numpypy-tests-only) · [API](api_reference.md#ls3dvarhrrrcastencoder) |
+| `latent` | Run the HRRRCast encoder once and keep the latent and what the decoder needs. | [guide](hrrrcast.md#latentpy) · [API](api_reference.md#ls3dvarhrrrcastlatent) |
+| `processor` | The 14 HRRRCast processor blocks rebuilt layer by layer in TensorFlow; used by the parity tests. | [guide](hrrrcast.md#encoderpy-processorpy-decoder_numpypy-tests-only) · [API](api_reference.md#ls3dvarhrrrcastprocessor) |
+| `tail` | The last layers of HRRRCast: the output shortcut and the unpadding back to the model grid. | [guide](hrrrcast.md#tailpy) · [API](api_reference.md#ls3dvarhrrrcasttail) |
+| `time_features` | Date, diffusion-step and lead-time input channels, copied from HRRRCast's fcst.py so the inputs match the operational model. | [guide](hrrrcast.md#time_featurespy) · [API](api_reference.md#ls3dvarhrrrcasttime_features) |
+
 ### Every module's imports
+
+Solid arrows in the package diagrams are imports inside the package; dotted
+arrows go to other packages. The full list, module by module:
 
 | Module | Imports (package modules) |
 |---|---|
@@ -223,6 +299,8 @@ flowchart LR
 Each tree starts at the module's `main` (or its `__main__` block) and follows resolved calls to depth 4. A function already shown higher in the same tree is marked `(above)`.
 
 ### ls3dvar.cli.run_cycles
+
+LS-3DVar cycling experiment from ONE YAML file: background, optional GFS blend, analysis, forecasts and verification for every hour in [start, end]. Docs: [guide](cli.md#run_cycles) · [API](api_reference.md#ls3dvarclirun_cycles).
 
 ```
 cli.run_cycles:main
@@ -367,6 +445,8 @@ cli.run_cycles:main
 
 ### ls3dvar.cli.make_forecast_background
 
+Build an LS-3DVar BACKGROUND npz from a short HRRRCast forecast. Docs: [guide](cli.md#make_forecast_background) · [API](api_reference.md#ls3dvarclimake_forecast_background).
+
 ```
 cli.make_forecast_background:main
 |-- cli.make_forecast_background:banner
@@ -380,6 +460,8 @@ cli.make_forecast_background:main
 ```
 
 ### ls3dvar.cli.run_analysis
+
+One LS-3DVar analysis at the background's valid time: surface stations (T2M, D2M, station pressure, 10 m winds) and MRMS reflectivity pseudo-observations. Docs: [guide](run_analysis.md) · [API](api_reference.md#ls3dvarclirun_analysis).
 
 ```
 cli.run_analysis:main
@@ -489,6 +571,8 @@ cli.run_analysis:main
 
 ### ls3dvar.cli.verify_state
 
+Verify one or more model states (hrrr-npz format, normalized model_input) against observations and an optional gridded reference, at the state's valid time (init_datet... Docs: [guide](cli.md#verify_state) · [API](api_reference.md#ls3dvarcliverify_state).
+
 ```
 cli.verify_state:main
 |-- cli.verify_state:rms
@@ -533,6 +617,8 @@ cli.verify_state:main
 
 ### ls3dvar.cli.large_scale_blend
 
+Large-scale blending of the cycled HRRRCast background toward GFS (RRFS-style), to stop upper-air drift when only surface observations are assimilated. Docs: [guide](cli.md#large_scale_blend) · [API](api_reference.md#ls3dvarclilarge_scale_blend).
+
 ```
 cli.large_scale_blend:main
 |-- cli.large_scale_blend:levels_of
@@ -551,6 +637,8 @@ cli.large_scale_blend:main
 ```
 
 ### ls3dvar.cli.run_forecasts
+
+HRRRCast forecasts of a given length for every init time in a range. Docs: [guide](cli.md#run_forecasts) · [API](api_reference.md#ls3dvarclirun_forecasts).
 
 ```
 cli.run_forecasts:main
@@ -576,12 +664,16 @@ cli.run_forecasts:main
 
 ### ls3dvar.cli.pool_station_reports
 
+Pool the per-station reports of K-fold (or multi-seed) LS-3DVar runs and score every station on the runs where it was HELD OUT. Docs: [guide](cli.md#pool_station_reports) · [API](api_reference.md#ls3dvarclipool_station_reports).
+
 ```
 cli.pool_station_reports:main
 `-- cli.pool_station_reports:rms
 ```
 
 ### ls3dvar.tools.bench_analysis
+
+Where does the analysis time go? Runs a few L-BFGS evaluations of ONE cycle's analysis under several variants and reports setup time and seconds per evaluation. Docs: [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsbench_analysis).
 
 ```
 tools.bench_analysis:main
@@ -590,11 +682,15 @@ tools.bench_analysis:main
 
 ### ls3dvar.tools.det_runner
 
+Deterministic runner: runs a module as python -m would, with TensorFlow's nearest-neighbour upsampling swapped for an exact equivalent whose gradient is deterministic. Docs: [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsdet_runner).
+
 ```
 tools.det_runner:<module>
 ```
 
 ### ls3dvar.tools.gate
+
+Safety gate for the incremental LS-3DVar cleanup. Docs: [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsgate).
 
 ```
 tools.gate:main
@@ -618,6 +714,8 @@ tools.gate:main
 ```
 
 ### ls3dvar.tools.inventory
+
+Read-only inventory of the mantari package for the LS-3DVar cleanup. Docs: [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsinventory).
 
 ```
 tools.inventory:main

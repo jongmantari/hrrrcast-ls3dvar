@@ -1,6 +1,7 @@
 """
-deterministic runner (same as the one ls3dvar/tools/gate.py writes; used by
-scripts/cycle_ls3dvar.sh with DETERMINISTIC=1)
+Deterministic runner: runs a module as python -m would, with TensorFlow's nearest-neighbour
+upsampling swapped for an exact equivalent whose gradient is deterministic. workflow.core.Steps
+launches every step through it when experiment.deterministic is true.
 
     python _det_runner.py MODULE [args...]      ==   python -m MODULE [args...]
 
