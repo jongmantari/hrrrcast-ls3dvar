@@ -218,9 +218,9 @@ def grid_from_npz(path):
 
 def ref_refc(path, stats_nc, repo):
     """HRRR-analysis REFC (dBZ) from a reference hrrr npz."""
-    sys.path.insert(0, str(Path(repo).resolve()))
+    sys.path.insert(0, str(Path(repo).resolve() / "wxldas"))     # the ls3dvar package (on PYTHONPATH in the image)
     import xarray as xr
-    from mantari.ls3dvar.channels import channel_names, stats_from_dataset
+    from ls3dvar.hrrrcast.channels import channel_names, stats_from_dataset
     z = np.load(path, allow_pickle=True)
     n = channel_names(z)
     c = n.index("REFC")
@@ -263,7 +263,7 @@ def main():
                     help="reference dir (TAG/hrrr_YYYYMMDD_HH.npz); grid + --compare-ref")
     ap.add_argument("--stats", default=None, help="normalize-stats.nc (for --compare-ref; "
                     "default <repo>/net-diffusion/normalize-stats.nc via --repo)")
-    ap.add_argument("--repo", default=".", help="HRRRCast-live repo (mantari imports, stats)")
+    ap.add_argument("--repo", default=".", help="hrrrcast-ls3dvar repo (ls3dvar channel helpers, stats)")
     ap.add_argument("--compare-ref", action="store_true")
     ap.add_argument("--max-dist-km", type=float, default=2.5)
     ap.add_argument("--base-url", default=BUCKET)

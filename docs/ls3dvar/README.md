@@ -14,6 +14,7 @@ These pages go from "run it" down to "how each module works". Read them in order
 | [02_inputs.md](02_inputs.md) | 1: inputs | Every input file, how each one is made, the data folder layout, adding a new domain or case |
 | [03_cycling.md](03_cycling.md) | 2: cycling | What `run.sh case` / `cycle` actually runs: the entrypoint, `run_cycles`, the per-cycle steps, every output file, resume, settings |
 | [04_repo_reference.md](04_repo_reference.md) | reference | Every file of `docker/`, `cases/`, `domains/`, `scripts/realtime/`, `aws/ls3dvar/`, `docs/`; every setting of the two templates |
+| [05_connections.md](05_connections.md) | reference | How `aws/`, `cases/`, `docker/`, `domains/` and `scripts/` connect to `wxldas`: who calls whom, the files in between, how each setting reaches the code |
 | [../../wxldas/docs/run_analysis.md](../../wxldas/docs/run_analysis.md) | 3: analysis | `ls3dvar.cli.run_analysis` step by step: encode, observations and QC, B (blocks, hybrid PCA), solver, outputs |
 | [../../wxldas/docs/README.md](../../wxldas/docs/README.md) | 4: modules | The `ls3dvar` package: every module, class and function, and the call graphs |
 

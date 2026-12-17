@@ -2,7 +2,8 @@
 
 `wxldas/ls3dvar` is the LS-3DVar data assimilation package: about 10,000 lines of Python in 48
 modules. These pages describe every module, class and function, and how the calls chain together.
-How to run the system (container, inputs, cycling) is in [../../docs/ls3dvar/](../../docs/ls3dvar/README.md).
+How to run the system (container, inputs, cycling) is in [../../docs/ls3dvar/](../../docs/ls3dvar/README.md). How the repository level (`aws/`, `cases/`, `docker/`, `domains/`, `scripts/`) hands over to this
+package is in [05_connections.md](../../docs/ls3dvar/05_connections.md).
 
 | Page | Content |
 |---|---|
