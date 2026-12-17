@@ -48,7 +48,7 @@ default); $`G_L`$ is a Gaussian smoother of length $`L`$; $`E`$ holds the EOFs o
 
 | Name | What it does |
 |---|---|
-| `AnalysisStateRuntimeTF(model, x_b, latent_b, state)` | The anchored latent-to-state map. Builds the decoder and tail and stores `refine_b`, the decoder output for $`\mathbf z_b`$ |
+| `AnalysisStateRuntimeTF(model, x_b, latent_b, state, recompute=False)` | The anchored latent-to-state map. Builds the decoder and tail and stores `refine_b`, the decoder output for $`\mathbf z_b`$. `recompute`: gradient checkpointing in the decoder (less GPU memory, same values) |
 | `._refine(latent, state)` | Decoder output for a latent, with the skips, processed inputs and time embedding of `state` (fixed at their background values) |
 | `.analysis_state(latent, state)` | $`\mathbf x_b + \mathrm{unpad}\big(\mathrm{refine}(\mathbf z) - \mathrm{refine}(\mathbf z_b)\big)`$. Anchored: $`\mathbf x(\mathbf z_b) = \mathbf x_b`$ exactly, so the first innovations are the true O-B. No processor and no forecast: the result is valid at the analysis time |
 | `.forecast_only` | Alias of `analysis_state` (the name the solver calls on every runtime) |

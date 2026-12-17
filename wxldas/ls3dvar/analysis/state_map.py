@@ -30,9 +30,12 @@ class AnalysisStateRuntimeTF:
     only: the result is valid at the analysis time.
     """
 
-    def __init__(self, model, x_b, latent_b, state):
-        """Build the decoder and tail from the Keras model and store refine_b, the decoder output for z_b."""
-        self.decoder = DecoderRuntimeTF(model)
+    def __init__(self, model, x_b, latent_b, state, recompute=False):
+        """
+        Build the decoder and tail from the Keras model and store refine_b, the decoder output for z_b.
+        recompute: gradient checkpointing in the decoder (DecoderRuntimeTF), for large grids.
+        """
+        self.decoder = DecoderRuntimeTF(model, recompute=recompute)
         self.tail = TailModelRuntimeTF()
         self.x_b = tf.convert_to_tensor(x_b, tf.float32)
         self.refine_b = self._refine(tf.convert_to_tensor(latent_b, tf.float32), state)

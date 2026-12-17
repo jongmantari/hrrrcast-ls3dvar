@@ -276,5 +276,5 @@ Command-line flags override the yaml; `run_analysis --help` lists them. The solv
 | ASOS `FAIL ... SSLError` / `Connection reset` for a few stations | IEM rate limiting; harmless unless most stations fail |
 | A step times out | `runtime.step_timeout` / `analysis_timeout` in the experiment template; the step is retried 3 times |
 | `FAILED (try k/3)` | the console line after it, `error: ...`, names the error; each failed try's log is kept as `<step>.tryk.log` (e.g. `analysis.try1.log`) |
-| `ResourceExhaustedError` / `out of GPU memory differentiating the decoder` | the domain is too large for the GPU with `CONTROL=pca` (or `latent`): the decoder gradient on 387 x 367 does not fit in 16 GB. Use `CONTROL=blocks`, a smaller domain, or a larger GPU. The step exits with code 3 and is not retried |
+| `ResourceExhaustedError` / `out of GPU memory differentiating the decoder` | the domain is too large for the GPU with `CONTROL=pca` (or `latent`): the decoder gradient on 387 x 367 does not fit in 16 GB. The decoder already uses gradient checkpointing (on by default for `pca`). Use `CONTROL=blocks`, a smaller domain, or a larger GPU. The step exits with code 3 and is not retried |
 | Analysis iterations much slower than about 1 s each | GPU busy or throttling: check `nvidia-smi` during the run |

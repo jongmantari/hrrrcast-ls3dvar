@@ -20,7 +20,7 @@ programs, then the analysis, the observations and the HRRRCast model.
 
 ```mermaid
 flowchart TB
-  tests["tests/ (3 modules)"]
+  tests["tests/ (4 modules)"]
   tools["tools/ (4 modules)"]
   cli["cli/ (7 modules)"]
   workflow["workflow/ (2 modules)"]
@@ -29,7 +29,7 @@ flowchart TB
   hrrrcast["hrrrcast/ (9 modules)"]
   paths["paths.py"]
   tests -->|1| analysis
-  tests -->|6| hrrrcast
+  tests -->|7| hrrrcast
   tests -->|1| paths
   tools -->|1| paths
   cli -->|3| workflow
@@ -59,6 +59,7 @@ flowchart LR
   subgraph tests_pkg["tests/"]
     ls3dvar_tests_test_bmatrix["test_bmatrix"]
     ls3dvar_tests_test_decode_parity["test_decode_parity"]
+    ls3dvar_tests_test_decoder_recompute["test_decoder_recompute"]
     ls3dvar_tests_test_encode_decode_roundtrip["test_encode_decode_roundtrip"]
   end
   ext_analysis[["analysis/"]]
@@ -68,6 +69,7 @@ flowchart LR
   ls3dvar_tests_test_bmatrix -.-> ext_analysis
   ls3dvar_tests_test_decode_parity -.-> ext_hrrrcast
   ls3dvar_tests_test_decode_parity -.-> ext_paths
+  ls3dvar_tests_test_decoder_recompute -.-> ext_hrrrcast
   ls3dvar_tests_test_encode_decode_roundtrip -.-> ext_hrrrcast
 ```
 
@@ -75,6 +77,7 @@ flowchart LR
 |---|---|---|
 | `test_bmatrix` | Unit tests for ls3dvar/analysis/bmatrix.py (no model weights, CPU is fine). | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_bmatrix) |
 | `test_decode_parity` | Encode -> process -> decode parity test (NO forecast tail). | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_decode_parity) |
+| `test_decoder_recompute` | Unit test for gradient checkpointing in hrrrcast/decoder.py (no model weights, CPU is fine): with recompute on, the decoder output and its gradient to the latent are t... | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_decoder_recompute) |
 | `test_encode_decode_roundtrip` | Encode -> decode round trip, set up so HRRRCast acts as a denoiser of the input state instead of a forecaster. | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_encode_decode_roundtrip) |
 
 ### tools/
@@ -255,6 +258,7 @@ arrows go to other packages. The full list, module by module:
 |---|---|
 | `tests.test_bmatrix` | `analysis.bmatrix` |
 | `tests.test_decode_parity` | `hrrrcast.decoder_numpy`, `hrrrcast.encoder`, `hrrrcast.processor`, `paths` |
+| `tests.test_decoder_recompute` | `hrrrcast.decoder` |
 | `tests.test_encode_decode_roundtrip` | `hrrrcast.decoder_numpy`, `hrrrcast.encoder`, `hrrrcast.tail`, `tests.test_decode_parity` |
 | `tools.bench_analysis` | `paths` |
 | `tools.det_runner` | (none) |
@@ -494,6 +498,7 @@ cli.run_analysis:main
 |-- analysis.state_map:AnalysisStateRuntimeTF.__init__
 |   |-- analysis.state_map:AnalysisStateRuntimeTF._refine
 |   |-- hrrrcast.decoder:DecoderRuntimeTF.__init__
+|   |   `-- hrrrcast.decoder:DecoderRuntimeTF._make_stage
 |   `-- hrrrcast.tail:TailModelRuntimeTF.__init__
 |-- analysis.state_map:AnalysisStateRuntimeTF.anchor_error
 |   `-- analysis.state_map:AnalysisStateRuntimeTF.analysis_state
@@ -503,6 +508,7 @@ cli.run_analysis:main
 |-- cli.run_analysis:apply_config_defaults
 |   `-- cli.run_analysis:block_spec
 |-- cli.run_analysis:banner
+|-- cli.run_analysis:gpu_peak_gb
 |-- cli.run_analysis:load_mrms_refc
 |-- cli.run_analysis:obs_vectors
 |-- cli.run_analysis:pseudo_settings

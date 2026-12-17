@@ -164,6 +164,14 @@ def obs_vectors(obs_list, sigma):
     return y, s
 
 
+def gpu_peak_gb():
+    """Peak GPU memory of this process so far [GB], or None without a GPU."""
+    try:
+        return tf.config.experimental.get_memory_info("GPU:0")["peak"] / 1e9
+    except (ValueError, RuntimeError, KeyError):
+        return None
+
+
 # yaml key (under ls3dvar:)  ->  argparse dest.  Command-line flags win over the yaml.
 CONFIG_ARGS = {
     "control_vector": "control", "nmodes": "nmodes", "corr_length": "corr_length",
@@ -173,7 +181,7 @@ CONFIG_ARGS = {
     "stop_rel_dj": "stop_rel", "stop_window": "stop_window", "stop_reduction": "stop_reduction",
     "eof_file": "eof_file", "eof_save": "eof_save",
     "latent_sea_weight": "latent_sea_weight", "latent_taper": "latent_taper",
-    "latent_mask_vars": "latent_mask_vars",
+    "latent_mask_vars": "latent_mask_vars", "decoder_recompute": "decoder_recompute",
 }
 LIST_ARGS = {"corr_length", "sigma_b", "ps_corr_length", "latent_mask_vars"}
 
@@ -290,6 +298,9 @@ def main():
     ap.add_argument("--control", choices=["latent", "pca", "ps", "blocks"], default="latent",
                     help="latent: diagonal B on all latent values; pca: structured latent B "
                          "(+ --block = hybrid); blocks: Gaussian state blocks only")
+    ap.add_argument("--decoder-recompute", choices=["auto", "on", "off"], default="auto",
+                    help="gradient checkpointing in the decoder: less GPU memory, a slower solve. auto: on "
+                         "for pca and latent, off for blocks (ls3dvar.decoder_recompute)")
     ap.add_argument("--nmodes", type=int, default=65, help="channel EOFs kept (pca)")
     ap.add_argument("--corr-length", type=float, nargs="+", default=[2.0],
                     help="horizontal correlation length(s), latent cells (pca)")
@@ -361,7 +372,9 @@ def main():
     latent_b, state = extract_latent(model, X)
     latent_b = tf.convert_to_tensor(latent_b, tf.float32)
 
-    runtime = AnalysisStateRuntimeTF(model, x_b, latent_b, state)
+    recompute = {"on": True, "true": True, "off": False, "false": False}.get(str(args.decoder_recompute).lower(),
+                                               args.control not in ("blocks", "ps"))
+    runtime = AnalysisStateRuntimeTF(model, x_b, latent_b, state, recompute=recompute)
 
     banner("ANALYSIS-STATE RUNTIME CHECKS")
     print(f"x_b {x_b.shape}   latent {tuple(latent_b.shape)}")
@@ -375,10 +388,14 @@ def main():
             gnorm = runtime.gradient_norm(latent_b, state)
         except tf.errors.ResourceExhaustedError:
             print(f"FAIL: out of GPU memory differentiating the decoder on the {x_b.shape[1]} x {x_b.shape[2]} "
-                  f"grid (control {args.control} needs it in every solver step). Use control blocks, a smaller "
-                  "domain, or a GPU with more memory.")
+                  f"grid (control {args.control} needs it in every solver step; decoder recompute "
+                  f"{'on' if recompute else 'off'}). Use control blocks, a smaller domain, or a GPU with more "
+                  "memory.")
             return 3
         print(f"gradient |d<w,x(z)>/dz|     = {gnorm}        (must be > 0)")
+        peak = gpu_peak_gb()
+        print(f"decoder gradient: recompute {'on' if recompute else 'off'}"
+              + (f", GPU memory peak {peak:.1f} GB" if peak is not None else ""))
     if anchor > 1e-5 or not gnorm:
         print("FAIL: runtime checks")
         return 2

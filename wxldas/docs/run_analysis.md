@@ -59,7 +59,7 @@ checks follow (`ANALYSIS-STATE RUNTIME CHECKS` in the log): `anchor_error` must 
 `gradient_norm` above 0, otherwise the run stops with exit code 2. The gradient check is skipped for
 `control_vector: blocks`, whose solve never differentiates the decoder; for `pca` and `latent` it runs,
 and when the GPU runs out of memory doing it (large domains) the run stops with exit code 3 and says
-so. `run_cycles` does not retry exit 3 (`workflow.core.NO_RETRY_EXIT`): another try would fail the
+so. To fit large grids the decoder uses gradient checkpointing (`--decoder-recompute`, yaml `ls3dvar.decoder_recompute`: `auto`, the default, is on for `pca` and `latent` and off for `blocks`): each of its four stages keeps only its input and runs again in the backward pass, as in training (`RecomputeSubModel`). Values and gradients are the same; the solve costs about one more decoder pass per iteration. The log prints `decoder gradient: recompute on, GPU memory peak N GB`. `run_cycles` does not retry exit 3 (`workflow.core.NO_RETRY_EXIT`): another try would fail the
 same way.
 
 ## 2. Observations, operators, QC (lines 365 to 505)

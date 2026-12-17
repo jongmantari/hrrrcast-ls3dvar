@@ -14,8 +14,16 @@ class DecoderRuntimeTF:
     output_refine_recomp). Returns tensors so gradients flow back to the latent.
     """
 
-    def __init__(self, model):
-        """Take the four decoder sub-models from the loaded Keras model."""
+    def __init__(self, model, recompute=False):
+        """
+        Take the four decoder sub-models from the loaded Keras model.
+
+        recompute: gradient checkpointing, as in training (src/resnet.py RecomputeSubModel). Each stage keeps
+        only its input for the backward pass and runs again to get its inner activations, so the gradient
+        holds one stage's activations at a time instead of all four: less GPU memory, about one more
+        decoder pass per gradient. The forward values are unchanged. The stages' weights are then set
+        non-trainable, so the gradient tape does not differentiate them (the analysis never needs it).
+        """
 
         self.dec0 = model.get_layer(
             "decoder_0_recomp"
@@ -32,6 +40,21 @@ class DecoderRuntimeTF:
         self.output_refine = model.get_layer(
             "output_refine_recomp"
         ).submodel
+
+        self.recompute = bool(recompute)
+        self._stage = {}
+        for key, sub in (("dec0", self.dec0), ("dec1", self.dec1), ("dec2", self.dec2),
+                         ("refine", self.output_refine)):
+            self._stage[key] = self._make_stage(sub)
+
+    def _make_stage(self, sub):
+        """f(x, time_vec) = sub([x, time_vec]); wrapped in tf.recompute_grad when recompute is on."""
+        def run(x, t):
+            return sub([x, t], training=False)
+        if not self.recompute:
+            return run
+        sub.trainable = False
+        return tf.recompute_grad(run)
 
     def decode_features(
         self,
@@ -61,10 +84,7 @@ class DecoderRuntimeTF:
             axis=-1,
         )
 
-        d0 = self.dec0(
-            [x, time_vec],
-            training=False,
-        )
+        d0 = self._stage["dec0"](x, time_vec)
 
         x = tf.image.resize(
             d0,
@@ -80,10 +100,7 @@ class DecoderRuntimeTF:
             axis=-1,
         )
 
-        d1 = self.dec1(
-            [x, time_vec],
-            training=False,
-        )
+        d1 = self._stage["dec1"](x, time_vec)
 
         x = tf.image.resize(
             d1,
@@ -99,15 +116,9 @@ class DecoderRuntimeTF:
             axis=-1,
         )
 
-        d2 = self.dec2(
-            [x, time_vec],
-            training=False,
-        )
+        d2 = self._stage["dec2"](x, time_vec)
 
-        refine = self.output_refine(
-            [d2, time_vec],
-            training=False,
-        )
+        refine = self._stage["refine"](d2, time_vec)
 
         return {
 
