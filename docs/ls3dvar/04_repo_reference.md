@@ -132,7 +132,7 @@ environment and leaves `${lower_case}` for the tools), `shift_h T N` (T plus N h
 (first staged hrrr npz, for the grid), `npz_bbox` (domain box of a staged npz, padded).
 
 Each step command is a variable, so a step can be replaced without editing the script: `STAGE_CMD`,
-`MRMS_CMD`, `ASOS_SYNC_CMD`, `ASOS_IODA_CMD`, `ASOS_SYNC_ARGS` (default `--months 1 --workers 3`),
+`MRMS_CMD`, `ASOS_SYNC_CMD`, `ASOS_IODA_CMD`, `ASOS_SYNC_ARGS` (default `--workers 3`; `--months N` reaching back to the first cycle's month is added unless the variable sets `--months`, `--year`, `--start-year` or `--full`),
 `OBSDB_CMD`, `CYCLE_CMD` (default `python -m ls3dvar.cli.run_cycles run`).
 
 ### 1.5 config/experiment.template.yaml

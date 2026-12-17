@@ -67,7 +67,7 @@ STAGE_CMD=${STAGE_CMD:-"$RT/stage_reference.sh"}
 MRMS_CMD=${MRMS_CMD:-"python $RT/mrms_stage.py"}
 ASOS_SYNC_CMD=${ASOS_SYNC_CMD:-"python $RT/sync_iem_asos.py"}
 ASOS_IODA_CMD=${ASOS_IODA_CMD:-"python $RT/iem/iem_to_ioda.py"}   # IEM csv -> iem_asos_obs_*.nc4
-ASOS_SYNC_ARGS=${ASOS_SYNC_ARGS:-"--months 1 --workers 3"}
+ASOS_SYNC_ARGS=${ASOS_SYNC_ARGS:-"--workers 3"}   # + --months N back to START (do_asos) unless set here
 OBSDB_CMD=${OBSDB_CMD:-"python $RT/build_obsdb_cycles.py"}
 CYCLE_CMD=${CYCLE_CMD:-"python -m ls3dvar.cli.run_cycles run"}   # wxldas cycle driver (foreground), takes the experiment yaml
 export MODELS=${MODELS:-/models}            # HRRRCast net-diffusion: model.keras, normalize-stats.nc
@@ -132,8 +132,17 @@ do_asos() {
   export IEM_ASOS_ROOT=${IEM_ASOS_ROOT:-$WXBOX_DATA_ROOT/datasets/iem-asos}
   mkdir -p "$IEM_ASOS_ROOT" "$ASOS_IODA_DIR"
   if [[ -z ${ASOS_SKIP_SYNC:-} ]]; then
+    # the IEM sync counts months back from today: reach back to START's month (a past case needs it)
+    local span=()
+    if [[ ! " $ASOS_SYNC_ARGS " =~ \ --(months|year|start-year|full)[\ =] ]]; then
+      local now_m start_m
+      now_m=$(( $(date -u +%Y) * 12 + 10#$(date -u +%m) ))
+      start_m=$(( 10#${1:0:4} * 12 + 10#${1:5:2} ))
+      span=(--months $(( now_m - start_m + 1 > 1 ? now_m - start_m + 1 : 1 )))
+      echo "[asos] IEM sync: ${span[*]} (back to ${1:0:7})"
+    fi
     for net in ${ASOS_NETWORKS:?set ASOS_NETWORKS in $DOMFILE}; do
-      $ASOS_SYNC_CMD --network "$net" --local-root "$IEM_ASOS_ROOT" $ASOS_SYNC_ARGS
+      $ASOS_SYNC_CMD --network "$net" --local-root "$IEM_ASOS_ROOT" "${span[@]}" $ASOS_SYNC_ARGS
     done
   fi
   local npz; npz=$(find_ref_npz "$1")

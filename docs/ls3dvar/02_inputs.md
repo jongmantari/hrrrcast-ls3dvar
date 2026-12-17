@@ -158,12 +158,13 @@ DATA_DIR=./ls3dvar-fl DOMAIN=fl_panhandle ./run.sh obsdb 2026-11-24T12 2026-11-2
 **`asos`** has two parts:
 
 1. **Mirror** (skipped with `ASOS_SKIP_SYNC=1`): `scripts/realtime/sync_iem_asos.py --network <net>
-   --local-root /data/wxbox/datasets/iem-asos --months 1 --workers 3` for each network in
+   --local-root /data/wxbox/datasets/iem-asos --months N --workers 3` for each network in
    `ASOS_NETWORKS`. It downloads one CSV per station and month from the Iowa Environmental Mesonet into
    `wxbox/datasets/iem-asos/YYYY/MM/`. The first sync of a month takes 20 to 40 minutes (IEM rate
    limits); a few `SSLError` / `Connection reset` failures out of hundreds of stations are normal and
-   don't stop the run. `--months 1` refreshes the current month only: for a case more than a month old,
-   run the sync once with `ASOS_SYNC_ARGS="--year 2026 --workers 3"` (or the months you need).
+   don't stop the run. `N` counts back from the current month to the month of the first cycle, so a past
+   case gets its own month (a case from last month syncs 2 months). Setting `--months`, `--year`,
+   `--start-year` or `--full` in `ASOS_SYNC_ARGS` overrides that.
 2. **Convert**: `scripts/realtime/iem/iem_to_ioda.py --start S --end E --step 1h --half-width 30m
    --bbox <domain box + 0.25 deg> --outdir /data/ioda/asos/<domain> --at-level-names` writes one IODA
    file per hour, `iem_asos_obs_YYYYMMDDTHH0000Z.nc4`, with every report within 30 minutes of the hour.
