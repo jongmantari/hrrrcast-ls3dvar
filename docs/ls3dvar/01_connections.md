@@ -1,14 +1,14 @@
-# How the repository level connects to wxldas
+# 01. How the repository level connects to wxldas
 
-The top-level folders (`aws/`, `cases/`, `docker/`, `domains/`, `scripts/`, plus HRRRCast-live's
+The top-level folders (`aws/`, `cases/`, `docker/`, `domains/`, `run/`, `scripts/`, plus HRRRCast-live's
 `run_cycle.sh` and `src/`) prepare and launch a run; `wxldas/ls3dvar` does the data assimilation. They
 meet in three places only:
 
-1. **One command.** The container's entrypoint starts `python -m ls3dvar.cli.run_cycles run <experiment yaml>`.
+1. **One command.** The runner, `run/ls3dvar.sh`, starts `python -m ls3dvar.cli.run_cycles run <experiment yaml>`.
    Everything before it is staging; everything after it is wxldas.
 2. **Files under `/data`.** The staging scripts write the reference states, radar and station
    observations; wxldas reads them. Neither side imports the other's code.
-3. **Two settings files.** The entrypoint fills `docker/config/*.template.yaml` from environment variables
+3. **Two settings files.** The runner fills `run/config/*.template.yaml` from environment variables
    (case, domain, your overrides); wxldas reads the result.
 
 wxldas also uses two things from HRRRCast-live itself: `src/resnet.py` (the model's custom Keras layers)
@@ -24,25 +24,27 @@ flowchart TB
     launch["aws/ls3dvar/launch.sh<br/>(your laptop: starts an EC2 instance)"]
     ud["aws/ls3dvar/user_data.body.sh<br/>(on the instance at boot)"]
     runsh["run.sh<br/>(docker/run.sh, copied to the bundle)"]
-    you(["you: ./run.sh case NAME"])
+    you(["you, with Docker:<br/>./run.sh case NAME"])
+    you2(["you, own environment:<br/>run/ls3dvar.sh case NAME"])
   end
-  subgraph repo["Container: repository level (/opt/hrrrcast)"]
-    ep["docker/entrypoint.sh"]
+  subgraph repo["Repository level (/opt/hrrrcast in the container, or your checkout)"]
+    ep["run/ls3dvar.sh"]
     cases["cases/NAME.env"]
     domains["domains/DOMAIN.env"]
-    tmpl["docker/config/*.template.yaml"]
+    tmpl["run/config/*.template.yaml"]
     stage["scripts/realtime/stage_reference.sh<br/>run_cycle.sh, src/*.py"]
     mrms["scripts/realtime/mrms_stage.py"]
     asos["scripts/realtime/sync_iem_asos.py<br/>scripts/realtime/iem/iem_to_ioda.py"]
     obsdb["scripts/realtime/build_obsdb_cycles.py"]
   end
-  subgraph wx["Container: wxldas (/opt/hrrrcast/wxldas)"]
+  subgraph wx["wxldas (wxldas/ in the same tree)"]
     rc["ls3dvar.cli.run_cycles"]
     steps["one process per step:<br/>make_forecast_background, large_scale_blend,<br/>run_analysis, verify_state"]
   end
   launch --> ud --> runsh
   you --> runsh
   runsh -->|docker run| ep
+  you2 --> ep
   cases -.->|DOMAIN, START, END, HOLDOUT, LEADS, VERIFY| ep
   domains -.->|SUB_BBOX, SUB_HALO, ASOS_NETWORKS| ep
   ep -->|stage| stage
@@ -57,8 +59,8 @@ flowchart TB
 | Step | Program | What it does | Docs |
 |---|---|---|---|
 | Launch on AWS | `aws/ls3dvar/launch.sh` | Starts a GPU instance whose boot script downloads the bundle, loads the image and runs `run.sh case ...`; results go to S3 | [aws/ls3dvar/README.md](../../aws/ls3dvar/README.md) |
-| Start the container | `docker/run.sh` | `docker run` with the GPU, `/data`, `/models` and the settings you set in the environment | [05_repo_reference.md](05_repo_reference.md#1-docker) |
-| Settings | `docker/entrypoint.sh` | Reads the case, then the domain file, then fills the two templates | [04_cycling.md](04_cycling.md) |
+| Start the container | `docker/run.sh` | `docker run` with the GPU, `/data`, `/models` and the settings you set in the environment; skipped when you run in your own environment | [05_repo_reference.md](05_repo_reference.md#2-docker) |
+| Settings | `run/ls3dvar.sh` | Reads the case, then the domain file, then fills the two templates; the same script in the container and outside it | [05_repo_reference.md](05_repo_reference.md#11-ls3dvarsh) |
 | Staging | `scripts/realtime/*`, `run_cycle.sh`, `src/*.py` | HRRR and GFS reference, MRMS radar, ASOS stations to IODA, per-cycle observation folders | [03_inputs.md](03_inputs.md) |
 | Cycling | `ls3dvar.cli.run_cycles` | Background, analysis, forecasts and verification for every hour, each step a separate process | [wxldas/docs/cli.md](../../wxldas/docs/cli.md#run_cycles) |
 | One analysis | `ls3dvar.cli.run_analysis` | Encode the background, read and check the observations, minimize, write the analysis | [wxldas/docs/run_analysis.md](../../wxldas/docs/run_analysis.md) |
@@ -68,7 +70,8 @@ experiment file).
 
 ## The files in between
 
-Every arrow into wxldas is a file under `/data` (the data folder you mount). Left: the program that
+Every arrow into wxldas is a file under the data folder (`/data` in the container, `DATA` in your own
+environment). Left: the program that
 writes it; right: the wxldas modules that read it.
 
 ```mermaid
@@ -78,7 +81,7 @@ flowchart LR
     w2["mrms_stage.py"]
     w3["iem_to_ioda.py"]
     w4["build_obsdb_cycles.py"]
-    w5["entrypoint.sh (templates)"]
+    w5["run/ls3dvar.sh (templates)"]
   end
   subgraph files["/data"]
     f1[("runs/DOMAIN/reference/hrrr_ana/<br/>CYCLE/hrrr_*.npz, gfs_*.npz")]
@@ -113,8 +116,8 @@ flowchart LR
 | `mrms/DOMAIN/CYCLE/mrms_*.npz` | `mrms_stage.py` | `run_analysis` (`ls3dvar.refc_source`) | REFC pseudo-observations |
 | `ioda/asos/DOMAIN/*.nc4` | `iem_to_ioda.py` | `build_obsdb_cycles.py` (not wxldas) | Station reports per hour |
 | `obsdb/DOMAIN/TYPE/CYCLE/*.nc4` | `build_obsdb_cycles.py` | `run_analysis` (`observations.providers`, set per cycle by `run_cycles`), `verify_state` | The observations of each cycle |
-| `runs/DOMAIN/config/experiment_EXP.yaml` | `entrypoint.sh` from `docker/config/experiment.template.yaml` | `run_cycles` | Period, paths, leads, verification |
-| `runs/DOMAIN/config/analysis_EXP.yaml` | `entrypoint.sh` from `docker/config/analysis.template.yaml` | `run_cycles`, which writes `<exp>/<cycle>/config.yaml` from it for `run_analysis` | The analysis settings |
+| `runs/DOMAIN/config/experiment_EXP.yaml` | `run/ls3dvar.sh` from `run/config/experiment.template.yaml` | `run_cycles` | Period, paths, leads, verification |
+| `runs/DOMAIN/config/analysis_EXP.yaml` | `run/ls3dvar.sh` from `run/config/analysis.template.yaml` | `run_cycles`, which writes `<exp>/<cycle>/config.yaml` from it for `run_analysis` | The analysis settings |
 | `/models/model.keras`, `normalize-stats.nc` | mounted from the bundle's `models/` | every wxldas module that loads the model or normalizes channels | Weights and channel statistics |
 
 What wxldas writes (experiments, analyses, forecasts, verification tables) is listed in
@@ -122,7 +125,7 @@ What wxldas writes (experiments, analyses, forecasts, verification tables) is li
 
 ## How a setting gets from the command line into wxldas
 
-Settings travel as environment variables until the entrypoint writes them into the two YAML files; from
+Settings travel as environment variables until `run/ls3dvar.sh` writes them into the two YAML files; from
 there on, wxldas reads only the YAML. A variable you set on the command line overrides the case file;
 the case's `DOMAIN` always wins over the environment.
 
@@ -132,16 +135,16 @@ the case's `DOMAIN` always wins over the environment.
 | `START`, `END` | case file, or the `cycle START END` arguments | `experiment.start`, `experiment.end` | `run_cycles` |
 | `EXP_NAME` | command line (default `CASE_CONTROL`) | `experiment.name` | `run_cycles` |
 | `CONTROL` | command line (default `blocks`) | `ls3dvar.control_vector` (`blocks` or `pca`) | `run_analysis` |
-| `SIGMA_B`, `NMODES`, `CORR_LENGTH`, `EOF_FILE`, `EOF_SAVE`, `LATENT_SEA_WEIGHT`, `LATENT_TAPER` | command line (defaults in the entrypoint) | `ls3dvar.sigma_b`, `nmodes`, `corr_length`, `eof_file`, `eof_save`, `latent_sea_weight`, `latent_taper` | `run_analysis` (`analysis.bmatrix`) |
+| `SIGMA_B`, `NMODES`, `CORR_LENGTH`, `EOF_FILE`, `EOF_SAVE`, `LATENT_SEA_WEIGHT`, `LATENT_TAPER` | command line (defaults in `run/ls3dvar.sh`) | `ls3dvar.sigma_b`, `nmodes`, `corr_length`, `eof_file`, `eof_save`, `latent_sea_weight`, `latent_taper` | `run_analysis` (`analysis.bmatrix`) |
 | `HOLDOUT` | case file | `observations.holdout_stations` (experiment) and `ls3dvar.holdout_stations` (analysis) | `run_cycles`, `run_analysis`, `verify_state` |
 | `LEADS` | case file | `forecast.leads` | `run_cycles` (forecasts, verification) |
 | `VERIFY` | case file | `verification.enabled` | `run_cycles` |
-| `OBS_TYPES` | worked out by the entrypoint (sub-folders of `obsdb/DOMAIN`) | `observations.types` | `run_cycles` (one provider per type and cycle) |
+| `OBS_TYPES` | worked out by `run/ls3dvar.sh` (sub-folders of `obsdb/DOMAIN`) | `observations.types` | `run_cycles` (one provider per type and cycle) |
 | `MODELS` | `run.sh` mount (`/models`) | `model_path`, `normalize_stats_nc` | `run_analysis` (`make_forecast_background` uses `ls3dvar.paths.MODEL_PATH`, the same file through the `net-diffusion/` link) |
-| `SUB_BBOX`, `SUB_HALO`, `ASOS_NETWORKS` | domain file ([05_repo_reference.md](05_repo_reference.md#3-domains)) | none: used by the staging scripts only | |
+| `SUB_BBOX`, `SUB_HALO`, `ASOS_NETWORKS` | domain file ([05_repo_reference.md](05_repo_reference.md#4-domains)) | none: used by the staging scripts only | |
 
 Everything else in the two templates is fixed there (blocks, observation errors, QC, minimizer
-settings): change it in `docker/config/` and it applies to every run. Their keys are listed in
+settings): change it in `run/config/` and it applies to every run. Their keys are listed in
 [05_repo_reference.md](05_repo_reference.md).
 
 ## What wxldas takes from HRRRCast-live
@@ -149,9 +152,18 @@ settings): change it in `docker/config/` and it applies to every run. Their keys
 | What | Where | Used by |
 |---|---|---|
 | `src/resnet.py` | `ls3dvar.paths.add_hrrrcast_src()` puts `<repo>` and `<repo>/src` on `sys.path` (`HRRRCAST_REPO=/opt/hrrrcast` in the image) | `run_analysis`, `make_forecast_background` and the tests, to load the Keras model's custom layers |
-| `net-diffusion/model.keras`, `normalize-stats.nc` | `ls3dvar.paths.MODEL_PATH`; in the container the entrypoint links `/models/*` into `net-diffusion/` (`run_cycle.sh` reads them there too) | every module that loads the model; `hrrrcast.channels.ChannelStats` |
+| `net-diffusion/model.keras`, `normalize-stats.nc` | `ls3dvar.paths.MODEL_PATH`; `run/ls3dvar.sh` links `$MODELS/*` (the container's `/models`) into `net-diffusion/` (`run_cycle.sh` reads them there too) | every module that loads the model; `hrrrcast.channels.ChannelStats` |
 | The input layout and time features | copied into `ls3dvar.hrrrcast.time_features` and `analysis_input` from `src/fcst.py` | building the 329-channel model input |
 
-The package itself is found through `PYTHONPATH=/opt/hrrrcast/wxldas:/opt/hrrrcast` (set in the
-Dockerfile). Outside the container, set the same two paths and `HRRRCAST_REPO` to your checkout (see
+The package itself is found through `PYTHONPATH=<repo>/wxldas:<repo>`: the Dockerfile sets it in the image,
+and `run/ls3dvar.sh` adds it when you run in your own environment. To run a single wxldas module by hand
+outside the runner, set the same two paths and `HRRRCAST_REPO` to your checkout (see
 [wxldas/docs/tools_tests.md](../../wxldas/docs/tools_tests.md#tests)).
+
+## Docker or your own environment
+
+`run/ls3dvar.sh`, the templates, the case and domain files and wxldas are the same either way; only the
+outer layer differs. With Docker, `run.sh` provides the environment (the image) and mounts the data
+folder at `/data` and the weights at `/models`. In your own environment, a conda environment provides the
+packages and `DATA` and `MODELS` point at your folders. How to set that up:
+[02_quickstart.md](02_quickstart.md#7-running-without-docker).

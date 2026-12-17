@@ -2,7 +2,7 @@
 
 `core.py` holds the pieces every driver needs (times, config expansion, the step runner).
 `stages.py` holds the optional prep, post and push stages of `run_cycles`. The container stages inputs in
-`docker/entrypoint.sh` instead, so it runs with prep, post and push off.
+`run/ls3dvar.sh` instead, so it runs with prep, post and push off.
 
 ## core.py
 

@@ -110,7 +110,7 @@ To compare blocks and hybrid, run both and read `verification_heldout.csv` (same
 ## 4. What runs where
 
 - **Image**: the bundle's `hrrrcast-ls3dvar_df24c0f` image (Python env, TensorFlow 2.15, HRRRCast).
-  `launch.sh` uploads `wxldas/ docker/ cases/ scripts/realtime/` from your checkout and the instance
+  `launch.sh` uploads `wxldas/ run/ docker/ cases/ scripts/realtime/` from your checkout and the instance
   mounts them over the image's copy, so code changes need no image rebuild. Rebuild and re-upload the
   bundle only when `aws/conda-linux-64.lock`, `src/` or the Dockerfile change.
 - **Instance**: `g5.xlarge` (A10G 24 GB) is enough for the 267 × 247 subdomains (the full CONUS

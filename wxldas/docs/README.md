@@ -57,7 +57,7 @@ The imports, from the package overview down to every module, are in [call_graph.
 
 | Command | Module | Called by | Page |
 |---|---|---|---|
-| `python -m ls3dvar.cli.run_cycles run EXP.yaml` | `cli/run_cycles.py` | `docker/entrypoint.sh cycle` | [cli.md](cli.md#run_cycles) |
+| `python -m ls3dvar.cli.run_cycles run EXP.yaml` | `cli/run_cycles.py` | `run/ls3dvar.sh cycle` (in the container or your own environment) | [cli.md](cli.md#run_cycles) |
 | `python -m ls3dvar.cli.make_forecast_background` | `cli/make_forecast_background.py` | `run_cycles` (background, forecasts) | [cli.md](cli.md#make_forecast_background) |
 | `python -m ls3dvar.cli.run_analysis --config C.yaml` | `cli/run_analysis.py` | `run_cycles` (analysis) | [run_analysis.md](run_analysis.md) |
 | `python -m ls3dvar.cli.verify_state` | `cli/verify_state.py` | `run_cycles` (verification) | [cli.md](cli.md#verify_state) |

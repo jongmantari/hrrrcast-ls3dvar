@@ -2,7 +2,7 @@
 #   CONTROL_VECTOR=blocks  surface state blocks only (the configuration of the Nov 2026 results)
 #   CONTROL_VECTOR=pca     hybrid: structured latent B (channel EOFs x Gaussian) + the same blocks
 # Per-cycle keys (hrrr_npz, gfs_npz, providers, outputs.directory, cycling) are set by run_cycles.
-# Upper-case placeholders are filled in by docker/entrypoint.sh (CONTROL, SIGMA_B, NMODES,
+# Upper-case placeholders are filled in by run/ls3dvar.sh (CONTROL, SIGMA_B, NMODES,
 # CORR_LENGTH, EOF_FILE, EOF_SAVE, LATENT_SEA_WEIGHT, LATENT_TAPER, HOLDOUT, MODELS, DATA, DOMAIN).
 lead_hour: 1
 forecast_engine:

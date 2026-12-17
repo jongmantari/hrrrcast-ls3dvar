@@ -1,4 +1,4 @@
-# 02. Inputs: what a run reads, and how each input is made
+# 03. Inputs: what a run reads, and how each input is made
 
 A run needs five kinds of input. The container makes all of them with one command (`cycle` or
 `case` without `SKIP_PREP`), but each step can also run alone, which is the way to debug or to prepare
@@ -57,7 +57,7 @@ With `VERIFY=false`, everything stops at `END`. `cycle` computes these ranges it
 
 ## 3. Domain and case files
 
-**Domain** (`domains/<name>.env`, sourced by the entrypoint at start-up):
+**Domain** (`domains/<name>.env`, sourced by `run/ls3dvar.sh` at start-up):
 
 ```bash
 SUB_BBOX=N,W,S,E            # region of interest, degrees (west negative), e.g. 35.0,-118.77,33.25,-117.0
@@ -193,7 +193,7 @@ assimilates every type that has a folder under `obsdb/<domain>/`.
 
 `model.keras` (the trained network) and `normalize-stats.nc` (per-channel means and standard deviations)
 in one folder, mounted read-only at `/models` (`MODELS_DIR=...`, default `wxdas/models/net-diffusion`).
-At start-up the entrypoint links them into `/opt/hrrrcast/net-diffusion/`, where the HRRRCast scripts
+At start-up `run/ls3dvar.sh` links them into `/opt/hrrrcast/net-diffusion/`, where the HRRRCast scripts
 look. They are never baked into the image or committed to the repo.
 
 ## 8. Preparing data on one machine, cycling on another

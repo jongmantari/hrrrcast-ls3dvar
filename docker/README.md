@@ -32,7 +32,7 @@ overridden from the environment (e.g. `HOLDOUT=null`).
 Steps can run alone: `stage | mrms | asos | obsdb START [END]`; `SKIP_PREP=1 ... cycle` reuses staged inputs.
 `cycle` stages START-1h .. END+max(LEADS) (first background = F01 of START-1h; verification at H+lead).
 
-Analysis control vector (env, rendered into `docker/config/analysis.template.yaml`):
+Analysis control vector (env, rendered into `run/config/analysis.template.yaml`):
 | variable | default | meaning |
 |---|---|---|
 | `CONTROL` | `blocks` | `blocks`: surface state blocks only (the Nov 2026 results). `pca` (alias `hybrid`): structured latent B plus the same blocks, one cost function |

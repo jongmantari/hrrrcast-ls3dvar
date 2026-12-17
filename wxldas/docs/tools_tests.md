@@ -77,4 +77,4 @@ layout, same `code_version.txt` format, so `run_cycles import-old` can repeat th
 
 `experiment_example.yaml`: every key `run_cycles` accepts, with its default and a comment. Unknown keys
 are an error, so this file is the reference for the experiment yaml. The paths in it are those of the
-original machine; the container renders its own experiment yaml from `docker/config/experiment.template.yaml`.
+original machine; `run/ls3dvar.sh` renders its own experiment yaml from `run/config/experiment.template.yaml`.

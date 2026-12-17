@@ -1,4 +1,4 @@
-# 04. Repository reference: the directories LS-3DVar added
+# 05. Repository reference: the directories LS-3DVar added
 
 `hrrrcast-ls3dvar` is the HRRRCast-live forecast repository plus the pieces that turn it into a data
 assimilation system. This page lists every file of those pieces, what it does, what it reads and
@@ -9,106 +9,56 @@ writes, and every setting. The `ls3dvar` Python package itself is documented in
 hrrrcast-ls3dvar/
   src/  net-diffusion/  run_cycle.sh  jobs/  etc/  ...   HRRRCast-live (forecast model, data prep): unchanged
   wxldas/ls3dvar/        the LS-3DVar Python package                     -> wxldas/docs/
-  docker/                container image, entrypoint, settings templates  -> section 1
-  cases/                 run presets                                      -> section 2
-  domains/               cropped model domains                            -> section 3
-  scripts/realtime/      input staging (HRRR/GFS, MRMS, ASOS, obsdb)      -> section 4
-  aws/ls3dvar/           one case on an AWS GPU instance                  -> section 5
-  aws/ (other files)     HRRRCast-live forecast deployment on AWS         -> section 6
-  docs/ls3dvar/          these pages                                      -> section 7
+  run/                   the runner and its settings templates (Docker or own env) -> section 1
+  docker/                container image, run.sh, bundle builder          -> section 2
+  cases/                 run presets                                      -> section 3
+  domains/               cropped model domains                            -> section 4
+  scripts/realtime/      input staging (HRRR/GFS, MRMS, ASOS, obsdb)      -> section 5
+  aws/ls3dvar/           one case on an AWS GPU instance                  -> section 6
+  aws/ (other files)     HRRRCast-live forecast deployment on AWS         -> section 7
+  docs/ls3dvar/          these pages                                      -> section 8
 ```
 
 What calls what, from the outside in:
 
 ```
-docker/run.sh  -->  docker/entrypoint.sh  --+-->  scripts/realtime/stage_reference.sh  -->  run_cycle.sh  -->  src/*.py
- (host)              (container)            |-->  scripts/realtime/mrms_stage.py
-                                            |-->  scripts/realtime/sync_iem_asos.py, iem/iem_to_ioda.py
-                                            |-->  scripts/realtime/build_obsdb_cycles.py
-                                            `-->  python -m ls3dvar.cli.run_cycles  -->  ls3dvar.cli.* (one process per step)
+docker/run.sh  -->  run/ls3dvar.sh  --+-->  scripts/realtime/stage_reference.sh  -->  run_cycle.sh  -->  src/*.py
+ (host)         (container,          |-->  scripts/realtime/mrms_stage.py
+                 or your own env)    |-->  scripts/realtime/sync_iem_asos.py, iem/iem_to_ioda.py
+                                     |-->  scripts/realtime/build_obsdb_cycles.py
+                                     `-->  python -m ls3dvar.cli.run_cycles  -->  ls3dvar.cli.* (one process per step)
 aws/ls3dvar/launch.sh  -->  EC2 user-data (aws/ls3dvar/user_data.body.sh)  -->  docker/run.sh case ...
 ```
 
-## 1. docker/
+## 1. run/
+
+The runner and its two settings templates. The same files are used in the container (the image's
+entry point is `run/ls3dvar.sh`) and in your own environment (`DATA=... run/ls3dvar.sh case NAME` from a
+checkout); nothing in them depends on Docker.
 
 | File | Role |
 |---|---|
-| `Dockerfile` | Builds the image `hrrrcast-ls3dvar` |
-| `compose.yaml` | `docker compose` service `ls3dvar`: same as `run.sh`, for use from a checkout |
-| `run.sh` | Host wrapper around `docker run` (copied to the top of the bundle) |
-| `build_bundle.sh` | Rebuilds the image from the committed code (`git archive HEAD`, so no local files or weights get in) as `hrrrcast-ls3dvar:<commit>` and `:latest`, tests it (code version, case presets, `test_bmatrix`, `run.sh check` on the GPU), and packages a new bundle `wxdas_<commit>` next to the old one: image tar, source snapshot, `run.sh`, README, `SHA256SUMS` and `models/` (hard-linked from the old bundle), about 5 GB. No example data by default: users start with an empty data folder and `run.sh case NAME` stages the inputs; `--with-data` adds the old bundle's `ls3dvar-*` folders. `--upload` copies it to `s3://mantari-cast1/wxdas_<commit>.tar` and `handoff/wxdas_<commit>/` (SSO profile; never overwrites). `--help` lists the options |
-| `entrypoint.sh` | The container's command interpreter: `check`, `stage`, `mrms`, `asos`, `obsdb`, `cycle`, `case`, `cases`, `shell` |
+| `ls3dvar.sh` | The runner: `check`, `stage`, `mrms`, `asos`, `obsdb`, `cycle`, `case`, `cases`, `shell` |
 | `config/analysis.template.yaml` | Analysis settings template (rendered per experiment) |
 | `config/experiment.template.yaml` | Experiment settings template (rendered per experiment) |
-| `README.md` | Settings reference for the container |
 
-### 1.1 Dockerfile
-
-- Base `mambaorg/micromamba:1.5.10-jammy` (Ubuntu 22.04). System packages `git ca-certificates curl
-  tzdata`, installed with `DEBIAN_FRONTEND=noninteractive` so the build doesn't stop at the time-zone
-  prompt.
-- The Python environment comes from the conda lock `aws/conda-linux-64.lock` (TensorFlow 2.15 with CUDA
-  12, `wgrib2`; the same environment as the AWS forecast instances), so builds are reproducible. A `pip`
-  step adds `requests boto3 pyyaml netCDF4 pandas xarray numcodecs` only if the lock lacks them.
-- The repository is copied to `/opt/hrrrcast` and made writable for any user id
-  (`chmod -R a+rwX`), because `run.sh` runs the container as your uid so the files it writes are yours.
-- Environment: `HRRRCAST_REPO=/opt/hrrrcast`, `PYTHONPATH=/opt/hrrrcast/wxldas:/opt/hrrrcast`,
-  `DATA=/data`, `MODELS=/models`, `CUDA_CACHE_PATH=/cache/nv`, `TF_FORCE_GPU_ALLOW_GROWTH=true`,
-  `PYTHONUNBUFFERED=1`, `HOME=/tmp`, `HRRRCAST_NO_CONDA=1` (the repo's shell scripts don't activate conda).
-- Volumes `/models`, `/data`, `/cache`. No credentials and no model weights are in the image.
-- Entry point: micromamba's `_entrypoint.sh` (activates the environment), then `docker/entrypoint.sh`;
-  default command `check`.
-
-Build from a checkout: `docker compose -f docker/compose.yaml build` (about 15 minutes, needs network).
-
-### 1.2 run.sh (host side)
-
-```bash
-DATA_DIR=<data folder> [settings...] ./run.sh <entrypoint command> [args]
-```
-
-It runs `docker run --rm --gpus all --shm-size 8g --user $(id -u):$(id -g)` with three mounts:
-
-| Host | Container | Mode |
-|---|---|---|
-| `MODELS_DIR` (default `<bundle>/models/net-diffusion`) | `/models` | read-only |
-| `DATA_DIR` (required) | `/data` | read-write |
-| `NV_CACHE` (default `~/.nv/ComputeCache`) | `/cache/nv` | read-write (CUDA kernel cache) |
-
-It passes these settings to the container when they are set on the host: `DOMAIN HOLDOUT LEADS VERIFY
-SKIP_PREP ASOS_SKIP_SYNC EXP_NAME CONTROL SIGMA_B NMODES CORR_LENGTH EOF_FILE EOF_SAVE LATENT_SEA_WEIGHT
-LATENT_TAPER`. `IMAGE` picks the image (default `hrrrcast-ls3dvar:latest`); `DOCKER_ARGS` adds any
-`docker run` options, typically the source mounts:
-
-```bash
-S=~/merge/commit/hrrrcast-ls3dvar
-export DOCKER_ARGS="-v $S/wxldas:/opt/hrrrcast/wxldas -v $S/docker:/opt/hrrrcast/docker -v $S/cases:/opt/hrrrcast/cases"
-```
-
-It stops with a message if `model.keras` is missing from `MODELS_DIR`.
-
-### 1.3 compose.yaml
-
-Service `ls3dvar`, image `hrrrcast-ls3dvar:latest`, GPU reservation, the same three mounts
-(`MODELS_DIR`, `DATA_DIR` optional: without them the service still builds) and the same environment
-variables as `run.sh`. Use it from a checkout:
-
-```bash
-DATA_DIR=$PWD/data MODELS_DIR=$PWD/net-diffusion docker compose -f docker/compose.yaml run --rm ls3dvar check
-CONTROL=pca docker compose -f docker/compose.yaml run --rm ls3dvar case fl_panhandle_20261124
-```
-
-### 1.4 entrypoint.sh
+### 1.1 ls3dvar.sh
 
 Start-up, in order:
 
+0. Works out where things are: `HRRRCAST_REPO` (default: the checkout this script is in;
+   `/opt/hrrrcast` in the image), `PYTHONPATH` (adds `<repo>/wxldas` and `<repo>` if missing), `DATA`
+   (default `/data`; stops with a message if it can't be created, so outside the container set it),
+   `MODELS` (`/models` if it holds `model.keras`, else `<repo>/net-diffusion`) and `CUDA_CACHE_PATH`
+   (default `~/.nv/ComputeCache`; `/cache/nv` in the image).
 1. `case NAME` / `cases` are handled first (the case names the domain): `cases` lists `cases/*.env`
    with their first comment line; `case NAME` reads `cases/NAME.env` and exports every `KEY=value` not
    already set in the environment. `DOMAIN` always comes from the case.
 2. Sources `domains/$DOMAIN.env` (or `DOMAIN_FILE`) for `SUB_BBOX`, `SUB_HALO`, `ASOS_NETWORKS`.
 3. Sets the folders: `RUN_BASE=$DATA/runs/$DOMAIN`, `ASOS_IODA_DIR=$DATA/ioda/asos/$DOMAIN`,
    `IEM_ASOS_ROOT=$DATA/wxbox/datasets/iem-asos`.
-4. Links `/models/model.keras` and `/models/normalize-stats.nc` into `/opt/hrrrcast/net-diffusion/`.
+4. Links `$MODELS/model.keras` and `$MODELS/normalize-stats.nc` into `<repo>/net-diffusion/` (skipped when
+   `MODELS` is that folder).
 5. Sets defaults for every setting (table in [04_cycling.md](04_cycling.md#6-settings-reference)) and maps
    `CONTROL` to `CONTROL_VECTOR` (`hybrid` is accepted for `pca`; anything else stops).
 
@@ -116,7 +66,7 @@ Commands:
 
 | Command | Function | What it runs |
 |---|---|---|
-| `check` | `do_check` | GPU name, TensorFlow and GPU visibility, imports (`ls3dvar`, `requests`, `boto3`, `yaml`, `netCDF4`, `pandas`, `xarray`, `numcodecs`), which B matrices the code has, `wgrib2`, the two weight files, `run_cycles` importable |
+| `check` | `do_check` | where it runs (container or own environment), repo, data and model folders, GPU name, TensorFlow and GPU visibility, imports (`ls3dvar`, `requests`, `boto3`, `yaml`, `netCDF4`, `pandas`, `xarray`, `numcodecs`), which B matrices the code has, `wgrib2`, the two weight files, `run_cycles` importable |
 | `stage S [E]` | `do_stage` | `scripts/realtime/stage_reference.sh S E` |
 | `mrms S [E]` | `do_mrms` | `mrms_stage.py --start S --end E --out $DATA/mrms/$DOMAIN --grid-npz <first staged hrrr npz>` |
 | `asos S [E]` | `do_asos` | the IEM sync per network (unless `ASOS_SKIP_SYNC`), then `iem_to_ioda.py` on the domain box |
@@ -135,7 +85,7 @@ Each step command is a variable, so a step can be replaced without editing the s
 `MRMS_CMD`, `ASOS_SYNC_CMD`, `ASOS_IODA_CMD`, `ASOS_SYNC_ARGS` (default `--workers 3`; `--months N` reaching back to the first cycle's month is added unless the variable sets `--months`, `--year`, `--start-year` or `--full`),
 `OBSDB_CMD`, `CYCLE_CMD` (default `python -m ls3dvar.cli.run_cycles run`).
 
-### 1.5 config/experiment.template.yaml
+### 1.2 config/experiment.template.yaml
 
 Rendered to `$DATA/runs/<domain>/config/experiment_<exp>.yaml` and read by `ls3dvar.cli.run_cycles`.
 Every key, with the full list of possible keys in `wxldas/ls3dvar/configs/experiment_example.yaml`:
@@ -163,9 +113,9 @@ Every key, with the full list of possible keys in `wxldas/ls3dvar/configs/experi
 | `verification.enabled`, `qc` | `${VERIFY}`, `true` | |
 | `runtime.step_timeout`, `analysis_timeout` | `900`, `1800` | seconds |
 | `runtime.retries`, `retry_wait` | `3`, `20` | |
-| `prep.*`, `post.*`, `push.enabled` | off | the entrypoint stages inputs itself; no plots, no upload |
+| `prep.*`, `post.*`, `push.enabled` | off | `run/ls3dvar.sh` stages inputs itself; no plots, no upload |
 
-### 1.6 config/analysis.template.yaml
+### 1.3 config/analysis.template.yaml
 
 Rendered to `$DATA/runs/<domain>/config/analysis_<exp>.yaml`; `run_cycles` copies it per cycle and adds
 the cycle's files. Read by `ls3dvar.cli.run_analysis` (section by section in
@@ -205,7 +155,74 @@ them has no effect): `lead_hour`, `observations.variables` (the five variables a
 `background_weight`, `observation_weight`, `optimizer` (the solver is L-BFGS-B with
 `max_iterations`), `compare_to_operational`, and `outputs.save_*` except `save_obs_diag`.
 
-## 2. cases/
+## 2. docker/
+
+| File | Role |
+|---|---|
+| `Dockerfile` | Builds the image `hrrrcast-ls3dvar` |
+| `compose.yaml` | `docker compose` service `ls3dvar`: same as `run.sh`, for use from a checkout |
+| `run.sh` | Host wrapper around `docker run` (copied to the top of the bundle) |
+| `build_bundle.sh` | Rebuilds the image from the committed code (`git archive HEAD`, so no local files or weights get in) as `hrrrcast-ls3dvar:<commit>` and `:latest`, tests it (code version, case presets, `test_bmatrix`, `run.sh check` on the GPU), and packages a new bundle `wxdas_<commit>` next to the old one: image tar, source snapshot, `run.sh`, README, `SHA256SUMS` and `models/` (hard-linked from the old bundle), about 5 GB. No example data by default: users start with an empty data folder and `run.sh case NAME` stages the inputs; `--with-data` adds the old bundle's `ls3dvar-*` folders. `--upload` copies it to `s3://mantari-cast1/wxdas_<commit>.tar` and `handoff/wxdas_<commit>/` (SSO profile; never overwrites). `--help` lists the options |
+| `entrypoint.sh` | Three lines that start `run/ls3dvar.sh`, kept so that older images and code overlays that start `docker/entrypoint.sh` still work |
+| `README.md` | Settings reference for the container |
+
+### 2.1 Dockerfile
+
+- Base `mambaorg/micromamba:1.5.10-jammy` (Ubuntu 22.04). System packages `git ca-certificates curl
+  tzdata`, installed with `DEBIAN_FRONTEND=noninteractive` so the build doesn't stop at the time-zone
+  prompt.
+- The Python environment comes from the conda lock `aws/conda-linux-64.lock` (TensorFlow 2.15 with CUDA
+  12, `wgrib2`; the same environment as the AWS forecast instances), so builds are reproducible. A `pip`
+  step adds `requests boto3 pyyaml netCDF4 pandas xarray numcodecs` only if the lock lacks them.
+- The repository is copied to `/opt/hrrrcast` and made writable for any user id
+  (`chmod -R a+rwX`), because `run.sh` runs the container as your uid so the files it writes are yours.
+- Environment: `HRRRCAST_REPO=/opt/hrrrcast`, `PYTHONPATH=/opt/hrrrcast/wxldas:/opt/hrrrcast`,
+  `DATA=/data`, `MODELS=/models`, `CUDA_CACHE_PATH=/cache/nv`, `TF_FORCE_GPU_ALLOW_GROWTH=true`,
+  `PYTHONUNBUFFERED=1`, `HOME=/tmp`, `HRRRCAST_NO_CONDA=1` (the repo's shell scripts don't activate conda).
+- Volumes `/models`, `/data`, `/cache`. No credentials and no model weights are in the image.
+- Entry point: micromamba's `_entrypoint.sh` (activates the environment), then `run/ls3dvar.sh`;
+  default command `check`.
+
+Build from a checkout: `docker compose -f docker/compose.yaml build` (about 15 minutes, needs network).
+
+### 2.2 run.sh (host side)
+
+```bash
+DATA_DIR=<data folder> [settings...] ./run.sh <run/ls3dvar.sh command> [args]
+```
+
+It runs `docker run --rm --gpus all --shm-size 8g --user $(id -u):$(id -g)` with three mounts:
+
+| Host | Container | Mode |
+|---|---|---|
+| `MODELS_DIR` (default `<bundle>/models/net-diffusion`) | `/models` | read-only |
+| `DATA_DIR` (required) | `/data` | read-write |
+| `NV_CACHE` (default `~/.nv/ComputeCache`) | `/cache/nv` | read-write (CUDA kernel cache) |
+
+It passes these settings to the container when they are set on the host: `DOMAIN HOLDOUT LEADS VERIFY
+SKIP_PREP ASOS_SKIP_SYNC EXP_NAME CONTROL SIGMA_B NMODES CORR_LENGTH EOF_FILE EOF_SAVE LATENT_SEA_WEIGHT
+LATENT_TAPER`. `IMAGE` picks the image (default `hrrrcast-ls3dvar:latest`); `DOCKER_ARGS` adds any
+`docker run` options, typically the source mounts:
+
+```bash
+S=~/merge/commit/hrrrcast-ls3dvar
+export DOCKER_ARGS="-v $S/wxldas:/opt/hrrrcast/wxldas -v $S/run:/opt/hrrrcast/run -v $S/docker:/opt/hrrrcast/docker -v $S/cases:/opt/hrrrcast/cases"
+```
+
+It stops with a message if `model.keras` is missing from `MODELS_DIR`.
+
+### 2.3 compose.yaml
+
+Service `ls3dvar`, image `hrrrcast-ls3dvar:latest`, GPU reservation, the same three mounts
+(`MODELS_DIR`, `DATA_DIR` optional: without them the service still builds) and the same environment
+variables as `run.sh`. Use it from a checkout:
+
+```bash
+DATA_DIR=$PWD/data MODELS_DIR=$PWD/net-diffusion docker compose -f docker/compose.yaml run --rm ls3dvar check
+CONTROL=pca docker compose -f docker/compose.yaml run --rm ls3dvar case fl_panhandle_20261124
+```
+
+## 3. cases/
 
 One file per run preset, `cases/<name>.env`, `KEY=value` lines (shell syntax, no spaces around `=`).
 The first comment line is the description `run.sh cases` shows.
@@ -224,9 +241,9 @@ The first comment line is the description `run.sh cases` shows.
 | `fl_panhandle_20261124` | `fl_panhandle` | 2026-11-24 12 to 15Z | hold-out 0/5, leads 1 to 3 |
 | `socal_20261124` | `socal` | 2026-11-24 12 to 14Z | hold-out 0/5, leads 1 to 3 |
 
-## 3. domains/
+## 4. domains/
 
-One file per cropped domain, `domains/<name>.env`, sourced by the entrypoint (shell syntax):
+One file per cropped domain, `domains/<name>.env`, sourced by `run/ls3dvar.sh` (shell syntax):
 
 | Key | Meaning |
 |---|---|
@@ -241,7 +258,7 @@ width mod 8 = 7); see [../subdomain.md](../subdomain.md). Domains in the repo: `
 90.4 to 81.8 W). Adding a domain: write the file, stage one hour, check the printed
 `model_input=(1, H, W, 140)`.
 
-## 4. scripts/realtime/
+## 5. scripts/realtime/
 
 Standalone input-staging scripts. The container calls them; each also runs by hand. Details and output
 formats: [03_inputs.md](03_inputs.md).
@@ -260,13 +277,13 @@ formats: [03_inputs.md](03_inputs.md).
 `.gitignore` ignores `scripts/*` except `scripts/realtime/`, so new staging scripts must go there to be
 committed.
 
-## 5. aws/ls3dvar/
+## 6. aws/ls3dvar/
 
 Runs one case on a GPU EC2 instance; full guide in [../../aws/ls3dvar/README.md](../../aws/ls3dvar/README.md).
 
 | File | Role |
 |---|---|
-| `launch.sh` | On your workstation: checks access (SSO profile), uploads this checkout's `wxldas/ docker/ cases/ scripts/realtime/` to S3, launches one instance with the user-data, prints how to follow it |
+| `launch.sh` | On your workstation: checks access (SSO profile), uploads this checkout's `wxldas/ run/ docker/ cases/ scripts/realtime/` to S3, launches one instance with the user-data, prints how to follow it |
 | `user_data.body.sh` | On the instance, at first boot: downloads the bundle, loads the image, mounts the uploaded code over it, runs `run.sh check` and `run.sh case`, makes slide figures if the data folder has the script, copies results to S3, terminates |
 | `README.md` | Guide: permissions, commands, outputs, troubleshooting |
 
@@ -277,7 +294,7 @@ start from), `--out-s3` (default `s3://mantari-cast1/ls3dvar-runs`), `--instance
 `--volume-size` (300 GB), `--max-hours` (6, watchdog), `--key-name`, `--subnet-id`,
 `--security-group-ids`, `--keep`, `--dry-run`.
 
-## 6. aws/ (HRRRCast-live forecast deployment)
+## 7. aws/ (HRRRCast-live forecast deployment)
 
 These files run HRRRCast forecasts (no data assimilation) on AWS and came with HRRRCast-live. LS-3DVar
 doesn't need them, except the conda lock that the Docker image is built from.
@@ -293,12 +310,13 @@ doesn't need them, except the conda lock that the Docker image is built from.
 | `run_plots.sh`, `status.sh` | Plots from S3; what is running |
 | `README_aws.md`, `README_aws_mvp.md`, `wgrib2-compat-linux64/` | Guides; wgrib2 build notes |
 
-## 7. docs/
+## 8. docs/
 
 | File | Content |
 |---|---|
 | `docs/ls3dvar/README.md` | Index of these pages, overview, terms |
-| `docs/ls3dvar/02_quickstart.md` | Run the Florida case from scratch |
+| `docs/ls3dvar/01_connections.md` | How the repository level connects to wxldas; Docker or your own environment |
+| `docs/ls3dvar/02_quickstart.md` | Run the Florida case from scratch, with Docker or in your own environment |
 | `docs/ls3dvar/03_inputs.md` | Inputs, data folder, staging steps |
 | `docs/ls3dvar/04_cycling.md` | What a cycle runs, outputs, resume, settings |
 | `docs/ls3dvar/05_repo_reference.md` | This page |

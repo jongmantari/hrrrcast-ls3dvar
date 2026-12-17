@@ -130,7 +130,7 @@ if [[ $DRY == 1 ]]; then echo; echo "--- user-data (dry run, nothing launched) -
 CODE_TGZ=$(mktemp --suffix .tar.gz); VDIR=$(mktemp -d)
 echo "$VERSION $STAMP" > "$VDIR/CODE_VERSION"
 tar -czf "$CODE_TGZ" --exclude '__pycache__' --exclude '*.pyc' \
-    -C "$VDIR" CODE_VERSION -C "$REPO" wxldas docker cases scripts/realtime
+    -C "$VDIR" CODE_VERSION -C "$REPO" wxldas run docker cases scripts/realtime
 rm -rf "$VDIR"
 aws s3 cp --only-show-errors "$CODE_TGZ" "$CODE_S3"
 

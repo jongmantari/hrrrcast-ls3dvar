@@ -111,7 +111,7 @@ fi
 step "tests in the image"
 v=$(docker run --rm --entrypoint cat "$IMG" /opt/hrrrcast/CODE_VERSION)
 echo "code      $v"; [[ $v == *" $SHA "* ]] || die "image code version '$v' is not $SHA"
-docker run --rm --entrypoint grep "$IMG" -q "case NAME" /opt/hrrrcast/docker/entrypoint.sh || die "entrypoint without 'case'"
+docker run --rm --entrypoint grep "$IMG" -q "case NAME" /opt/hrrrcast/run/ls3dvar.sh || die "runner without 'case'"
 docker run --rm "$IMG" cases | sed 's/^/cases     /'
 # _entrypoint.sh is micromamba's wrapper: it activates the conda env (python, TensorFlow) and runs the command
 tlog=$(mktemp)

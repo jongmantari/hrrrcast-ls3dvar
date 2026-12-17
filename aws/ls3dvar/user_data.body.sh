@@ -81,7 +81,7 @@ OVERLAY=()
 if [[ -n ${CODE_S3:-} ]]; then
   mkdir -p "$ROOT/code"
   aws s3 cp --only-show-errors "$CODE_S3" - | tar -xz -C "$ROOT/code"
-  for d in wxldas docker cases scripts/realtime; do
+  for d in wxldas run docker cases scripts/realtime; do
     [[ -d $ROOT/code/$d ]] && OVERLAY+=(-v "$ROOT/code/$d:/opt/hrrrcast/$d:ro")
   done
   cp "$ROOT/code/docker/run.sh" "$B/run.sh"   # wrapper that passes CONTROL etc.

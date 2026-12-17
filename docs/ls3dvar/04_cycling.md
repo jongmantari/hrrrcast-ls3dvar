@@ -1,4 +1,4 @@
-# 03. Cycling: what `run.sh case` and `run.sh cycle` run
+# 04. Cycling: what `run.sh case` and `run.sh cycle` run
 
 This page follows one command from the shell down to the Python modules, and lists every file a
 cycle writes. The analysis itself (`ls3dvar.cli.run_analysis`) is the subject of 04_analysis.md.
@@ -8,14 +8,14 @@ cycle writes. The analysis itself (`ls3dvar.cli.run_analysis`) is the subject of
 ```
 ./run.sh case fl_panhandle_20261124                        host: wxdas/run.sh (or docker/run.sh)
   docker run --gpus all  -v DATA_DIR:/data  -v MODELS_DIR:/models  -e CONTROL ... hrrrcast-ls3dvar
-    docker/entrypoint.sh case fl_panhandle_20261124        container, as your uid
+    run/ls3dvar.sh case fl_panhandle_20261124              container, as your uid (or run directly)
       read cases/fl_panhandle_20261124.env                 DOMAIN, START, END, HOLDOUT, LEADS, VERIFY
       source domains/fl_panhandle.env                      SUB_BBOX, SUB_HALO, ASOS_NETWORKS
       link /models/* -> /opt/hrrrcast/net-diffusion/
       do_cycle START END
         stage, mrms, asos, obsdb  (skipped with SKIP_PREP=1; see 03_inputs.md)
-        render docker/config/analysis.template.yaml   -> /data/runs/<domain>/config/analysis_<exp>.yaml
-        render docker/config/experiment.template.yaml -> /data/runs/<domain>/config/experiment_<exp>.yaml
+        render run/config/analysis.template.yaml      -> /data/runs/<domain>/config/analysis_<exp>.yaml
+        render run/config/experiment.template.yaml    -> /data/runs/<domain>/config/experiment_<exp>.yaml
         python -m ls3dvar.cli.run_cycles run experiment_<exp>.yaml
           for each hour H in START..END:
             background   python -m ls3dvar.cli.make_forecast_background   (or a copy of the previous F01)
@@ -52,7 +52,7 @@ mounted source) and run again under a new `EXP_NAME`.
 | `forecast` | `leads`, `from: [an, bg]` | `LEADS` |
 | `verification` | `enabled`, `qc: true` | `VERIFY` |
 | `runtime` | `step_timeout: 900`, `analysis_timeout: 1800` (s), `retries: 3`, `retry_wait: 20` | template |
-| `prep`, `post`, `push` | all off (the entrypoint stages inputs itself) | template |
+| `prep`, `post`, `push` | all off (`run/ls3dvar.sh` stages inputs itself) | template |
 
 The full list of keys with comments: `wxldas/ls3dvar/configs/experiment_example.yaml`.
 
@@ -71,7 +71,7 @@ The full list of keys with comments: `wxldas/ls3dvar/configs/experiment_example.
 | `ls3dvar.max_iterations`, `outer_loops`, `stop_rel_dj` | solver limits (40 iterations, 1 outer loop, stop when J improves less than 0.5% over 5 evaluations) |
 | `outputs` | which npz and diagnostics files to write |
 
-The current values, with the reason for each, are in `docker/config/analysis.template.yaml`.
+The current values, with the reason for each, are in `run/config/analysis.template.yaml`.
 
 **Per cycle**, `run_cycles` copies the analysis yaml to `<exp>/<cycle>/config.yaml` and sets
 `hrrr_npz` (the background), `gfs_npz`, the observation folders of that cycle
@@ -231,7 +231,7 @@ experiments.
 
 ## 7. Running `run_cycles` directly
 
-The entrypoint passes anything it doesn't know to the shell, so any module can run in the container:
+`run/ls3dvar.sh` passes anything it doesn't know to the shell, so any module can run in the container:
 
 ```bash
 E=/data/runs/fl_panhandle/config/experiment_fl_panhandle_20261124_pca.yaml

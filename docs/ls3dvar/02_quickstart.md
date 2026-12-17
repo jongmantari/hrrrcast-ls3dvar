@@ -1,7 +1,8 @@
-# 01. Quick start: run the Florida panhandle case from scratch
+# 02. Quick start: run the Florida panhandle case from scratch
 
-This page gets you from an empty machine to a finished LS-3DVar experiment. It uses the container,
-which is the supported way to run. The run commands in steps 4 to 6 were tested on 2026-12-11/12 on
+This page gets you from an empty machine to a finished LS-3DVar experiment. It uses the container;
+the same runner also works in your own conda environment, on a laptop or on an instance you manage
+yourself (section 7). The run commands in steps 4 to 6 were tested on 2026-12-11/12 on
 the laptop listed below.
 
 ## 1. What you need
@@ -68,7 +69,7 @@ cd ~/merge/hrrrcast-ls3dvar && git checkout feature/ls3dvar
 cd ~/wxdas
 S=~/merge/hrrrcast-ls3dvar
 cp $S/docker/run.sh ./run.sh            # the newer wrapper passes CONTROL, SIGMA_B, ... to the container
-export DOCKER_ARGS="-v $S/wxldas:/opt/hrrrcast/wxldas -v $S/docker:/opt/hrrrcast/docker -v $S/cases:/opt/hrrrcast/cases"
+export DOCKER_ARGS="-v $S/wxldas:/opt/hrrrcast/wxldas -v $S/run:/opt/hrrrcast/run -v $S/docker:/opt/hrrrcast/docker -v $S/cases:/opt/hrrrcast/cases"
 ```
 
 `DOCKER_ARGS` lasts for the shell session. Set it again in a new terminal. To build an image from the
@@ -177,8 +178,57 @@ their backgrounds differ. Compare the `obs an` (or `ref an`) columns of the two 
 `fl_big` experiment: `DATA_DIR=./ls3dvar-fl ./run.sh python /data/make_slide_figs.py --exp
 experiments/fl_big/fl_big_ws --domain fl_big` writes `ls3dvar-fl/slide_fig/`.
 
-## 7. Next
+## 7. Running without Docker
+
+Everything the container runs is in the repository: `run/ls3dvar.sh` (the runner) reads `cases/` and
+`domains/`, fills `run/config/*.template.yaml`, stages the inputs with `scripts/realtime/` and starts
+`ls3dvar.cli.run_cycles`. Docker only provides the environment and the mounts, so with your own
+environment you run the same script from a checkout:
+
+```bash
+git clone git@github.com:jongmantari/hrrrcast-ls3dvar.git && cd hrrrcast-ls3dvar
+git checkout feature/ls3dvar
+
+# the image's environment: conda lock (exact) or its source file (resolves again)
+micromamba create -n hrrrcast -f aws/conda-linux-64.lock        # or: conda env create -n hrrrcast -f aws/environment.aws.yaml
+conda activate hrrrcast
+pip install requests boto3 pyyaml netCDF4 pandas xarray numcodecs   # only if missing (the image does the same)
+
+# weights: model.keras and normalize-stats.nc into net-diffusion/ (from the bundle's models/ folder)
+cp /path/to/wxdas/models/net-diffusion/* net-diffusion/
+
+DATA=~/ls3dvar-data run/ls3dvar.sh check
+DATA=~/ls3dvar-data run/ls3dvar.sh case fl_panhandle_20261124
+DATA=~/ls3dvar-data CONTROL=pca run/ls3dvar.sh case fl_panhandle_20261124
+```
+
+What changes compared with the container:
+
+| | Container | Own environment |
+|---|---|---|
+| Start | `DATA_DIR=... ./run.sh case NAME` | `DATA=... run/ls3dvar.sh case NAME` |
+| Data folder | `DATA_DIR` on the host, `/data` inside | `DATA` (required: the default `/data` usually isn't writable) |
+| Weights | the bundle's `models/`, mounted at `/models` | `MODELS` (default `<repo>/net-diffusion`) |
+| Code | the image's copy, or a mount with `DOCKER_ARGS` | your checkout, as it is |
+| Settings | the same variables (`CONTROL`, `SIGMA_B`, `HOLDOUT`, ...), passed by `run.sh` | the same variables, set in the shell |
+| Compiled GPU kernels | kept in `NV_CACHE` (`~/.nv/ComputeCache`) | `CUDA_CACHE_PATH` (default `~/.nv/ComputeCache`) |
+| Paths in the output | `/data/...` | your `DATA` folder |
+
+The script works out the repository (its own checkout), `PYTHONPATH` and the weights folder itself;
+`check` prints `running in: own environment` with the folders it uses. `wgrib2` must be on the `PATH`
+(the conda environment above has it). `stage_reference.sh` activates the conda environment named by
+`CONDA_ENV` (default `hrrrcast`), so either use that name or set `CONDA_ENV`.
+
+On your own AWS instance the steps are the same: any NVIDIA GPU instance with the driver installed (for
+example the Deep Learning Base AMI on a g5), then the commands above. `aws/ls3dvar/launch.sh` is the
+managed alternative: it starts the instance, runs the container and copies the results to S3.
+
+Tested so far outside the container (2026-12-17): `check`, the settings rendering, `run_cycles check`
+and the two model tests. Full cycles have been run in the container.
+
+## 8. Next
 
 - A new date, a new domain or your own observations: [03_inputs.md](03_inputs.md).
 - What each step does and which settings change it: [04_cycling.md](04_cycling.md).
-- All container settings: [../../docker/README.md](../../docker/README.md).
+- All container settings: [../../docker/README.md](../../docker/README.md); the runner and its templates:
+  [05_repo_reference.md](05_repo_reference.md#1-run).

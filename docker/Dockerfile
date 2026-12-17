@@ -11,7 +11,7 @@ ARG MAMBA_DOCKERFILE_ACTIVATE=1
 RUN python -c "import requests, boto3, yaml, netCDF4, pandas, xarray, numcodecs" 2>/dev/null || pip install --no-cache-dir requests boto3 pyyaml netCDF4 pandas xarray numcodecs
 
 COPY --chown=$MAMBA_USER:$MAMBA_USER . /opt/hrrrcast
-RUN chmod +x /opt/hrrrcast/docker/entrypoint.sh /opt/hrrrcast/run_cycle.sh /opt/hrrrcast/scripts/realtime/*.sh \
+RUN chmod +x /opt/hrrrcast/run/ls3dvar.sh /opt/hrrrcast/docker/entrypoint.sh /opt/hrrrcast/run_cycle.sh /opt/hrrrcast/scripts/realtime/*.sh \
  && chmod -R a+rwX /opt/hrrrcast   # container may run as the host uid (compose user:)
 
 ENV HRRRCAST_REPO=/opt/hrrrcast \
@@ -28,5 +28,5 @@ ENV HRRRCAST_REPO=/opt/hrrrcast \
 WORKDIR /opt/hrrrcast
 VOLUME ["/models", "/data", "/cache"]
 USER $MAMBA_USER
-ENTRYPOINT ["/usr/local/bin/_entrypoint.sh", "/opt/hrrrcast/docker/entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/_entrypoint.sh", "/opt/hrrrcast/run/ls3dvar.sh"]
 CMD ["check"]

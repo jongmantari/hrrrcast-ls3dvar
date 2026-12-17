@@ -1,5 +1,5 @@
-# run_cycles experiment, rendered per run by docker/entrypoint.sh (upper-case placeholders filled in;
-# lower-case ones are run_cycles' own path references). Inputs are staged by the entrypoint, so prep is off.
+# run_cycles experiment, rendered per run by run/ls3dvar.sh (upper-case placeholders filled in;
+# lower-case ones are run_cycles' own path references). Inputs are staged by run/ls3dvar.sh, so prep is off.
 experiment:
   name: ${EXP_NAME}
   start: ${START_ISO}
@@ -12,7 +12,7 @@ paths:
   data: ${DATA}
   reference_dir: ${DATA}/runs/${DOMAIN}/reference/hrrr_ana
   obsdb_root: ${DATA}/obsdb/${DOMAIN}
-  configs: ${HRRRCAST_REPO}/docker/config
+  configs: ${HRRRCAST_REPO}/run/config
 background:
   first_cycle: reference_forecast
   source: cycled
