@@ -32,7 +32,7 @@ python -m ls3dvar.tests.test_decode_parity --config /data/experiments/<domain>/<
 | Module | Name | What it does |
 |---|---|---|
 | `test_bmatrix` | `_latent(seed)` | Synthetic latent `(1, 12, 10, 16)` with 4 dominant cross-channel modes |
-| | `FakeRuntime` | Linear stand-in for the decoder: `x(z) = x_b + upsample((z - z_b) P)` |
+| | `FakeRuntime` | Linear stand-in for the decoder: $`\mathbf x(\mathbf z) = \mathbf x_b + \mathrm{upsample}\big((\mathbf z - \mathbf z_b) P\big)`$ |
 | | `_blocks()` | Two test blocks, one land-masked |
 | | `test_channel_eofs`, `test_smoother_preserves_variance`, `test_latent_bmatrix_and_eof_file`, `test_control_space_runtime`, `test_hybrid_split_and_gradient`, `test_blocks_only_unchanged`, `test_latent_sea_weight` | The checks in the table above |
 | `test_decode_parity` | `load_config(path=None)` | Reads `path`, else `$MANTARI_CONFIG`, else `DEFAULT_CONFIG`; `{}` if the file is missing |

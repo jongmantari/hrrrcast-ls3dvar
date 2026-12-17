@@ -1,7 +1,7 @@
 # obs/: observations from file to cost function
 
 This package turns IODA files into what the solver needs: for each variable, the observed values y,
-their errors sigma_o, the grid cell of each station, and an operator H that maps a model state to the
+their errors $`\sigma_o`$, the grid cell of each station, and an operator H that maps a model state to the
 observed quantity. It also does the time window, QC, the hold-out split and the per-observation
 diagnostics files.
 
@@ -21,9 +21,9 @@ run_analysis (per variable):
   diag.ObsDiag                                records every report and why it was rejected -> obs_diag_<cycle>.nc
 ```
 
-**Sign conventions.** Inside the code, "innovation" is `H(x) - y` (model minus observation): QC
+**Sign conventions.** Inside the code, the innovation is $`d = H(\mathbf x) - y`$ (model minus observation): QC
 thresholds, `mean(H x - y)` in the log and the `bias` in `verification.csv` use it. The diagnostics files
-follow JEDI: `ombg = y - H(x_b)` and `oman = y - H(x_a)` (observation minus model).
+follow JEDI: $`\mathrm{ombg} = y - H(\mathbf x_b)`$ and $`\mathrm{oman} = y - H(\mathbf x_a)`$ (observation minus model).
 
 ## Modules
 
@@ -104,7 +104,7 @@ TensorFlow, so the solver gets their gradients.
 | `pres_observation_operator` | Surface pressure at the model terrain height, no correction |
 | `mslp_observation_operator` | Mean sea-level pressure (not used by the current config) |
 | `station_height_offsets(observations, obs_y, obs_x, orog)` | `dz = station elevation - model terrain` per observation (0 when the elevation is unknown) and the number unknown |
-| `make_station_pressure_operator(dz)` | Pressure at the station height: `p_stn = p_sfc exp(-g dz / (Rd Tv))`, with `Tv` from model T2M (lapse-adjusted to mid-layer) and humidity from model D2M. Used when `observations.pressure_height_correction: true` |
+| `make_station_pressure_operator(dz)` | Pressure at the station height: $`p_{\mathrm{stn}} = p_{\mathrm{sfc}} \exp\!\big(-g\,\Delta z / (R_d T_v)\big)`$, with $`\Delta z`$ the station minus model terrain height and $`T_v`$ from model T2M (lapse-adjusted to mid-layer) and humidity from model D2M. Used when `observations.pressure_height_correction: true` |
 | `make_channel_operator(channel, mean, std)` | Any channel in physical units |
 | `make_wind_operator(component, iu, iv, stats_u, stats_v, cos_t=None, sin_t=None)` | U10 or V10 earth-relative: with `cos_t, sin_t` (from `channels.grid_rotation`) it rotates the model's grid-relative winds; without, it takes them as earth-relative. `observations.wind_rotation` (`grid`, `earth`, `auto`) picks which |
 | `make_lapse_operator(base_operator, dz, lapse_k_per_m)` | T2M / D2M at the station height: `T - lapse * dz` |
@@ -121,13 +121,13 @@ Config: `ls3dvar.observation_filter: {enabled, type: innovation | percentile, th
 | `ObservationFilter(cfg)` | Reads the config block |
 | `.enabled` | Property: the block's `enabled` |
 | `.apply(variable, observations, innovations)` | Dispatches to the filter type; returns the kept observations |
-| `._innovation_filter(variable, observations, innovations)` | Keeps `abs(H(x_b) - y) <= thresholds[variable]` |
+| `._innovation_filter(variable, observations, innovations)` | Keeps $`\lvert H(\mathbf x_b) - y \rvert \le`$ `thresholds[variable]` |
 | `._percentile_filter(observations, innovations)` | Keeps `abs(d)` up to the given percentile |
 | `.innovation_stats(innovations)` | count, mean, rms, and the 50/75/90/95/99th percentiles of `abs(d)` (printed in the log) |
 
 ### qc.py
 
-Applied after the gross filter, on the innovations against x_b. Config: `ls3dvar.obs_qc` (see the module
+Applied after the gross filter, on the innovations against $`\mathbf x_b`$. Config: `ls3dvar.obs_qc` (see the module
 docstring for every key).
 
 | Name | What it does |
@@ -135,9 +135,9 @@ docstring for every key).
 | `_hav_km(lat1, lon1, lat2, lon2)` | Great-circle distance in km |
 | `ObsQC(cfg)` | Reads blacklist, network check `k`, buddy settings, error scales |
 | `.scale(var, source)` | Error multiplier of a network (optionally per variable) |
-| `.sigmas(var, obs_list, sigma)` | sigma_o per observation after scaling |
+| `.sigmas(var, obs_list, sigma)` | $`\sigma_o`$ per observation after scaling |
 | `.network_summary(var, obs_list, innov)` | Prints count, mean and rms of O-B per network |
-| `.apply(var, obs_list, innov, sigma)` | 1. blacklist (stations, or networks per variable); 2. network check: reject `abs(d - median of the network) > k sigma` (so a network-wide bias doesn't reject the network); 3. buddy check: compare each `d` with the median of same-variable neighbours within `radius_km`, reject the worst offender above `k * max(sigma, 1.4826 MAD)`, recompute, repeat, at most `max_reject_fraction`; stations with too few buddies are kept. Records every rejection in `.rejected`, prints them, returns the kept list |
+| `.apply(var, obs_list, innov, sigma)` | 1. blacklist (stations, or networks per variable); 2. network check: reject $`\lvert d - \operatorname{median}_{\mathrm{network}}(d) \rvert > k\,\sigma`$ (so a network-wide bias doesn't reject the network); 3. buddy check: compare each $`d`$ with the median of same-variable neighbours within `radius_km`, reject the worst offender above $`k \max(\sigma,\ 1.4826\,\mathrm{MAD})`$, recompute, repeat, at most `max_reject_fraction`; stations with too few buddies are kept. Records every rejection in `.rejected`, prints them, returns the kept list |
 
 ### holdout.py
 
@@ -159,7 +159,7 @@ docstring for every key).
 | `._mark(key, before, kept, reasons)` | Marks the reports in `before` but not in `kept` as rejected, with a reason |
 | `.reject_gross(key, before, kept, threshold=None)` | `_mark` with "innovation abs(O-B) > threshold" |
 | `.reject_qc(key, before, kept, rejected_rows)` | `_mark` with the `ObsQC` reasons |
-| `.table(x_b, x_a, held_flag)` | One row per report: metadata, `ObsValue`, `ObsError`, `EffectiveError`, `hofx0 = H(x_b)`, `hofx1 = H(x_a)`, `ombg`, `oman`, `EffectiveQC`, `qcReason` |
+| `.table(x_b, x_a, held_flag)` | One row per report: metadata, `ObsValue`, `ObsError`, `EffectiveError`, `hofx0` = $`H(\mathbf x_b)`$, `hofx1` = $`H(\mathbf x_a)`$, `ombg`, `oman`, `EffectiveQC`, `qcReason` |
 | `.write(path_nc, x_b, x_a, held_flag, attrs=None, csv=True)` | Writes the table as NetCDF4 with JEDI-style groups (`MetaData/`, `ObsValue/`, `hofx0/`, ...) and as CSV |
 | `write_refc_diag(path_nc, pseudo, x_b, x_a, box, lats, lons, grid_shape, attrs=None)` | REFC pseudo-observation tiles: per tile `ObsValue, ObsError, hofx0, hofx1, ombg, oman` with its centre lat/lon, and the same on a `(tile_y, tile_x)` grid (NaN where MRMS has no coverage); returns rms of O-B and O-A per channel |
 

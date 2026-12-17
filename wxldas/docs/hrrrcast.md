@@ -16,19 +16,20 @@ predicted state 138 | GFS forcing 42 | noised state 138 | static 2 | date 7 | st
 
 and its output is
 
-```
-out = refine + (hrrr - noised) * skip_scale + noised        (then unpadded to the model grid)
+```math
+\mathrm{out} \;=\; \mathrm{refine} \;+\; s_{\mathrm{skip}}\,\big(\mathrm{hrrr} - \mathrm{noised}\big) \;+\; \mathrm{noised}
 ```
 
-`refine` is the decoder output. Inside, an **encoder** brings the 329 input channels down to 256
+then cropped back to the model grid. `refine` is the decoder output and $`s_{\mathrm{skip}}`$ the model's skip scale
+(`skip_scale`). Inside, an **encoder** brings the 329 input channels down to 256
 channels on a grid 8 times coarser (three 2x poolings), 14 **processor** blocks work on that latent grid,
 and the **decoder** brings it back up with skip connections from the encoder.
 
-**Analysis mode** (`analysis_input.build_analysis_input`): put the background x_b in both the
+**Analysis mode** (`analysis_input.build_analysis_input`): put the background $`\mathbf x_b`$ in both the
 predicted-state and the noised slots, and set the diffusion step to 0 (an almost clean input). The
-network then returns about x_b, and the decoder acts as a map from the latent state to the state at the
+network then returns about $`\mathbf x_b`$, and the decoder acts as a map from the latent state to the state at the
 analysis time. LS-3DVar uses the latent after the encoder (`encoder_2_maxpooling`) as its control
-variable z and skips the processor (see [analysis.md](analysis.md#state_mappy)).
+variable $`\mathbf z`$ and skips the processor (see [analysis.md](analysis.md#state_mappy)).
 
 Sizes for `fl_panhandle`: model grid 267 x 247, padded to 272 x 248 (the tail crops 3 rows at the top, 2 at
 the bottom and 1 column at the left), latent grid 34 x 31 x 256. The hybrid's latent control (65 EOF modes)
@@ -55,13 +56,13 @@ fewer).
 |---|---|
 | `NUM_DIFFUSION_STEPS` | 200, the number of diffusion steps HRRRCast was trained with |
 | `predicted_channel_count(hrrr)` | `len(pl_vars) * len(levels) + len(sfc_vars)` = 138 |
-| `build_analysis_input(hrrr, gfs, lead_hour=1, diffusion_step=0)` | Returns `X (1, H, W, 329)` and `x_b (1, H, W, 138)`. Concatenates x_b, the first GFS forcing time, x_b again (noised slot), the static channels of the hrrr npz, the date encoding of `init + lead_hour`, the step encoding `diffusion_step / 200` and the lead encoding. `run_analysis` calls it with `lead_hour=1, diffusion_step=0` |
+| `build_analysis_input(hrrr, gfs, lead_hour=1, diffusion_step=0)` | Returns `X (1, H, W, 329)` and `x_b (1, H, W, 138)`. Concatenates $`\mathbf x_b`$, the first GFS forcing time, $`\mathbf x_b`$ again (noised slot), the static channels of the hrrr npz, the date encoding of `init + lead_hour`, the step encoding `diffusion_step / 200` and the lead encoding. `run_analysis` calls it with `lead_hour=1, diffusion_step=0` |
 
 ### latent.py
 
 | Name | What it does |
 |---|---|
-| `extract_latent(model, X)` | Builds a probe model with outputs at seven named layers and runs it once on X. Returns `(latent, state)`: `latent` is `encoder_2_maxpooling` (the control variable z_b), `state` holds what the decoder needs and LS-3DVar keeps fixed at the background: `processed` (the processed inputs), `skip0`, `skip1` (encoder skips), `time_vec` (time embedding), `diff_inputs_scaled`, `noised_input_slice` |
+| `extract_latent(model, X)` | Builds a probe model with outputs at seven named layers and runs it once on X. Returns `(latent, state)`: `latent` is `encoder_2_maxpooling` (the control variable $`\mathbf z_b`$), `state` holds what the decoder needs and LS-3DVar keeps fixed at the background: `processed` (the processed inputs), `skip0`, `skip1` (encoder skips), `time_vec` (time embedding), `diff_inputs_scaled`, `noised_input_slice` |
 
 ### decoder.py
 

@@ -52,8 +52,8 @@ Other documents:
 | Case | A named run preset: domain, period, hold-out, leads. Defined in `cases/<name>.env` |
 | Cycle | One analysis hour `H`, written `YYYYMMDDTHHZ` (e.g. `20261124T12Z`) |
 | Reference | HRRR analysis at each hour, converted to HRRRCast input (`hrrr_*.npz`) plus GFS forcing (`gfs_*.npz`). Used to start the first background and as "truth" in verification |
-| Background (bg, x_b) | The 1-h HRRRCast forecast valid at `H`: from the reference at `H-1` for the first cycle, from the previous analysis after that |
-| Analysis (an, x_a) | The background corrected by the observations at `H` |
+| Background (bg, $`\mathbf x_b`$) | The 1-h HRRRCast forecast valid at `H`: from the reference at `H-1` for the first cycle, from the previous analysis after that |
+| Analysis (an, $`\mathbf x_a`$) | The background corrected by the observations at `H` |
 | Latent state (z) | HRRRCast's internal state: 256 channels on a grid 8 times coarser than the model grid |
 | Blocks | Analysis increments on six surface fields directly on the model grid (`CONTROL=blocks`) |
 | Hybrid | Blocks plus a latent increment through HRRRCast's decoder (`CONTROL=pca`) |

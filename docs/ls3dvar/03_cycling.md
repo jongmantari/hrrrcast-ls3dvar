@@ -101,7 +101,7 @@ GFS (`ls3dvar.cli.large_scale_blend`), keeping the raw background as `background
 `python -m ls3dvar.cli.run_analysis --config config.yaml --truth-npz <ref>/<H>/hrrr_*.npz --analysis-out
 analysis.npz`, log `analysis.log`. In order, it:
 
-1. loads the background and HRRRCast, and encodes the background to the latent state z_b,
+1. loads the background and HRRRCast, and encodes the background to the latent state $`\mathbf z_b`$,
 2. reads the observations of `H`, applies QC, splits off the held-out stations,
 3. turns MRMS reflectivity into pseudo-observations (superobs over boxes of 2 cells, about 6 km),
 4. builds B (blocks, or hybrid PCA + blocks) and minimizes the cost function with L-BFGS,

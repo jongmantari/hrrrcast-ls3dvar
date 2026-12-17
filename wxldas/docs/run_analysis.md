@@ -70,13 +70,13 @@ checks follow (`ANALYSIS-STATE RUNTIME CHECKS` in the log): `anchor_error` must 
    or as earth-relative) and picks the smaller; the log line is `-> wind_rotation = grid`. The
    container's config fixes it to `grid`.
 4. For each of the five variables (`VARIABLES`), in order T2M, D2M, station pressure, U10, V10:
-   - `obs_vectors` gives y and sigma_o (`ls3dvar.observation_errors`), H(x_b) and the innovations
-     `d = H(x_b) - y`, printed with `innovation_stats`;
+   - `obs_vectors` gives $`\mathbf y`$ and $`\sigma_o`$ (`ls3dvar.observation_errors`), $`H(\mathbf x_b)`$ and the
+     innovations $`\mathbf d = H(\mathbf x_b) - \mathbf y`$, printed with `innovation_stats`;
    - `ObsDiag.add` records the full list;
    - `ObservationFilter.apply` (gross check), then `ObsQC.apply` (blacklist, network, buddy), each
      followed by `reindex` (new grid indices for the kept list) and a rebuilt height operator;
      `ObsDiag.reject_*` records the reasons;
-   - the result goes into `data[key] = {y, s, iy, ix, op, n, dz, obs, rebuild}`, with sigma_o scaled per network.
+   - the result goes into `data[key] = {y, s, iy, ix, op, n, dz, obs, rebuild}`, with $`\sigma_o`$ scaled per network.
 
 ## 3. Hold-out split (lines 507 to 540)
 
@@ -85,7 +85,7 @@ out (`obs/holdout.py`). Older modes: `--fold k/K` (fixed permutation of grid loc
 fraction `--holdout` with `--seed`. `split(d, keep_held)` makes two group dicts, `train` (assimilated)
 and `test` (held out), rebuilding the height-corrected operators for each subset. The log prints
 `station hold-out 0/5: 29 stations never assimilated` and the counts per variable. `evaluate(x, subset)`
-computes the rms of `H(x) - y` per group; it is called for x_b now and x_a after the solve.
+computes the rms of $`H(\mathbf x) - \mathbf y`$ per group; it is called for $`\mathbf x_b`$ now and $`\mathbf x_a`$ after the solve.
 
 ## 4. B, truth, pseudo-observations (lines 541 to 760)
 
@@ -110,7 +110,7 @@ computes the rms of `H(x) - y` per group; it is called for x_b now and x_a after
 
 ## 5. Minimization (lines 761 to 800)
 
-For every combination of correlation length (pca), sigma_b and PRES length (normally one):
+For every combination of correlation length (pca), $`\sigma_b`$ and PRES length (normally one):
 
 ```python
 bmat = LatentBMatrix(latent_b, nmodes, L, eof_file=..., eof_save=...)          # pca only
@@ -144,7 +144,7 @@ for outer in range(outer_loops):
    | File | Content |
    |---|---|
    | `analysis_t2m_d2m_ps.npz` | the background npz with `model_input[..., :138]` replaced by x_a, plus `latent_analysis`, `latent_background`. Copied to `--analysis-out` |
-   | `increment_t2m_d2m_ps.npz` | `increment = x_a - x_b`, `x_b`, `x_a`, `latent_b`, `latent_a` |
+   | `increment_t2m_d2m_ps.npz` | increment $`\mathbf x_a - \mathbf x_b`$, `x_b`, `x_a`, `latent_b`, `latent_a` |
    | `obs_diag_<cycle>.nc`, `.csv` | every report, see [obs.md](obs.md#diagpy); copied next to `--analysis-out` |
    | `refc_diag_<cycle>.nc` | pseudo-obs tiles; copied next to `--analysis-out` |
    | `station_report_<stn0of5 / foldkofK / seedN>.csv` | per station O-B, O-A, held-out flag, QC rejections (input of `pool_station_reports`) |
