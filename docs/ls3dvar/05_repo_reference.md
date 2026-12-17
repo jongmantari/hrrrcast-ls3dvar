@@ -239,6 +239,7 @@ The first comment line is the description `run.sh cases` shows.
 | Case | Domain | Period | Notes |
 |---|---|---|---|
 | `fl_panhandle_20261124` | `fl_panhandle` | 2026-11-24 12 to 15Z | hold-out 0/5, leads 1 to 3 |
+| `fl_big1100km_20261124` | `fl_big1100km` | 2026-11-24 12 to 15Z | the slides' case: hold-out 0/5, leads 1 to 3, blocks; [06_case_fl_big1100km.md](06_case_fl_big1100km.md) |
 | `socal_20261124` | `socal` | 2026-11-24 12 to 14Z | hold-out 0/5, leads 1 to 3 |
 
 ## 4. domains/
@@ -254,8 +255,9 @@ One file per cropped domain, `domains/<name>.env`, sourced by `run/ls3dvar.sh` (
 
 `run_cycle.sh` turns `SUB_BBOX` + `SUB_HALO` into a crop whose size HRRRCast accepts (height mod 8 = 3,
 width mod 8 = 7); see [../subdomain.md](../subdomain.md). Domains in the repo: `socal` (check prints
-`bbox=36.258,-119.994,31.942,-115.776 halo=40`) and `fl_panhandle` (267 x 247 cells, 26.7 to 34.5 N,
-90.4 to 81.8 W). Adding a domain: write the file, stage one hour, check the printed
+`bbox=36.258,-119.994,31.942,-115.776 halo=40`), `fl_panhandle` (`SUB_BBOX=32.9,-88.6,28.4,-84.0`,
+halo 40: 267 x 247 cells, 26.7 to 34.5 N, 90.4 to 81.8 W) and `fl_big1100km` (the same box with halo
+100: 387 x 367 cells, 24.9 to 36.3 N, 92.3 to 79.5 W; the slides' domain). Adding a domain: write the file, stage one hour, check the printed
 `model_input=(1, H, W, 140)`.
 
 ## 5. scripts/realtime/
@@ -320,5 +322,6 @@ doesn't need them, except the conda lock that the Docker image is built from.
 | `docs/ls3dvar/03_inputs.md` | Inputs, data folder, staging steps |
 | `docs/ls3dvar/04_cycling.md` | What a cycle runs, outputs, resume, settings |
 | `docs/ls3dvar/05_repo_reference.md` | This page |
+| `docs/ls3dvar/06_case_fl_big1100km.md` | The slides' case: domain, run, checks, numbers to compare |
 | `docs/subdomain.md` | HRRRCast on cropped domains (from HRRRCast-live) |
 | `wxldas/docs/` | The `ls3dvar` package: modules, classes, functions, call graphs |

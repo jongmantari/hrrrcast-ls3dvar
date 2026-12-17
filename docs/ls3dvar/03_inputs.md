@@ -61,7 +61,7 @@ With `VERIFY=false`, everything stops at `END`. `cycle` computes these ranges it
 
 ```bash
 SUB_BBOX=N,W,S,E            # region of interest, degrees (west negative), e.g. 35.0,-118.77,33.25,-117.0
-SUB_HALO=40                 # extra HRRR cells on every side (120 km); keep 20 to 40
+SUB_HALO=40                 # extra HRRR cells on every side (120 km); 100 makes fl_big1100km from the fl_panhandle box
 DOMAIN_NAME=<name>
 ASOS_NETWORKS="FL_ASOS AL_ASOS GA_ASOS MS_ASOS"   # IEM state networks covering region + halo
 ```
@@ -71,8 +71,9 @@ HRRRCast only runs on crops whose size satisfies `height % 8 == 3` and `width % 
 box before a run, use `src/crop_domain.py --bbox ... --halo 40 --dry-run` as shown in
 [../subdomain.md](../subdomain.md) ("Sizing or checking a box without running anything"), which also
 explains why the size rule exists. After staging one hour of a new domain, check the printed
-`model_input=(1, H, W, 140)`. The two domains in the
-repo: `socal` and `fl_panhandle` (267 x 247 cells, 26.7 to 34.5 N, 90.4 to 81.8 W).
+`model_input=(1, H, W, 140)`. The domains in the repo: `socal`, `fl_panhandle` (267 x 247 cells, 26.7
+to 34.5 N, 90.4 to 81.8 W) and `fl_big1100km` (the same box with a 100-cell halo: 387 x 367 cells,
+24.9 to 36.3 N, 92.3 to 79.5 W; [06_case_fl_big1100km.md](06_case_fl_big1100km.md)).
 
 **Case** (`cases/<name>.env`, read by `run.sh case <name>`):
 
@@ -86,7 +87,8 @@ LEADS=[1, 2, 3]
 VERIFY=true
 ```
 
-Any value except `DOMAIN` can be overridden from the environment (`START=... ./run.sh case ...`). A new
+Any value except `DOMAIN` can be overridden from the environment, e.g. three cycles instead of four:
+`START=2026-11-24T12 END=2026-11-24T14 ./run.sh case fl_panhandle_20261124`. A new
 case is a new file in `cases/`; with the source mounted (`DOCKER_ARGS`, see
 [02_quickstart.md](02_quickstart.md#3-use-the-current-code)) it is picked up without a rebuild. A new
 domain file needs the `domains/` folder mounted the same way (add

@@ -12,6 +12,8 @@ services:
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"     # write /data as the host user
     environment:
       DOMAIN: ${DOMAIN:-}              # empty = socal, or the case's domain
+      START: ${START:-}                # case period override (case NAME)
+      END: ${END:-}
       HOLDOUT: ${HOLDOUT:-}            # empty = entrypoint or case default
       LEADS: ${LEADS:-}
       ASOS_SKIP_SYNC: ${ASOS_SKIP_SYNC:-}

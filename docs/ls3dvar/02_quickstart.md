@@ -174,9 +174,9 @@ To print the tables again: `DATA_DIR=./ls3dvar-fl ./run.sh python -m ls3dvar.cli
 their backgrounds differ. Compare the `obs an` (or `ref an`) columns of the two runs, not their
 `impr%` columns.
 
-**Slide figures:** the Florida data folder also holds `make_slide_figs.py`, written for the November
-`fl_big` experiment: `DATA_DIR=./ls3dvar-fl ./run.sh python /data/make_slide_figs.py --exp
-experiments/fl_big/fl_big_ws --domain fl_big` writes `ls3dvar-fl/slide_fig/`.
+**The slides' case:** the 24 Nov 2026 slides used a larger domain around the same region,
+`fl_big1100km` (387 x 367). [06_case_fl_big1100km.md](06_case_fl_big1100km.md) reruns it and lists the
+slides' numbers to compare.
 
 ## 7. Running without Docker
 

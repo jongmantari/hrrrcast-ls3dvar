@@ -4,7 +4,7 @@
 #   DATA_DIR=./ls3dvar-fl ./run.sh case fl_panhandle_20261124                 # preset: domain, period, hold-out
 #   DATA_DIR=./ls3dvar-fl CONTROL=pca ./run.sh case fl_panhandle_20261124     # hybrid PCA analysis
 #   DATA_DIR=./ls3dvar-fl DOMAIN=fl_panhandle ./run.sh cycle 2026-11-24T12 2026-11-24T13
-# Settings (env, optional): DOMAIN HOLDOUT LEADS VERIFY SKIP_PREP ASOS_SKIP_SYNC EXP_NAME
+# Settings (env, optional): DOMAIN START END HOLDOUT LEADS VERIFY SKIP_PREP ASOS_SKIP_SYNC EXP_NAME
 #                           CONTROL (blocks|pca) SIGMA_B NMODES CORR_LENGTH EOF_FILE EOF_SAVE
 #                           LATENT_SEA_WEIGHT LATENT_TAPER
 #                           IMAGE MODELS_DIR NV_CACHE
@@ -19,7 +19,7 @@ mkdir -p "$DATA_DIR" "$NV_CACHE"
 [[ -f $MODELS_DIR/model.keras ]] || { echo "no $MODELS_DIR/model.keras (set MODELS_DIR)" >&2; exit 2; }
 tty=(); [[ -t 1 ]] && tty=(-t)
 envs=()
-for v in DOMAIN HOLDOUT LEADS VERIFY SKIP_PREP ASOS_SKIP_SYNC EXP_NAME \
+for v in DOMAIN START END HOLDOUT LEADS VERIFY SKIP_PREP ASOS_SKIP_SYNC EXP_NAME \
          CONTROL SIGMA_B NMODES CORR_LENGTH EOF_FILE EOF_SAVE LATENT_SEA_WEIGHT LATENT_TAPER; do
   envs+=(-e "$v")            # passed only when set on the host
 done
