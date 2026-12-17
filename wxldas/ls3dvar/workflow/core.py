@@ -170,7 +170,8 @@ class Steps:
     Run one module per process, as `python -m MODULE args` (or through det_runner.py).
 
     * timeout: the whole process group gets SIGTERM, then SIGKILL after `kill_after` s
-    * retries: a failed or timed-out step is retried (cycle_ls3dvar.sh: 3 tries, 20 s apart)
+    * retries: a failed or timed-out step is retried (cycle_ls3dvar.sh: 3 tries, 20 s apart), except
+      exit NO_RETRY_EXIT (3), a failure another try would repeat
     * stop:    SIGTERM / SIGINT to the driver kills the running step's process group
     * progress: the running step is recorded in progress.json (for `status` / `stop`)
     """
@@ -315,6 +316,9 @@ class Steps:
                 err = last_error(log)
                 if err:
                     self.echo(f"  {time.strftime('%H:%M:%S')}   error: {err}")
+                if rc == NO_RETRY_EXIT:            # the step says another try fails the same way
+                    raise StepFailed(f"{name} failed (exit {rc}: not retried, the same inputs fail the same way):"
+                                     f" see {log}")
             if attempt < tries:
                 if not append:                     # keep this try's log: the next try starts a new one
                     log = Path(log)
@@ -323,6 +327,10 @@ class Steps:
                     self.echo(f"  {time.strftime('%H:%M:%S')}   log of this try kept as {kept}")
                 time.sleep(self.retry_wait)
         raise StepFailed(f"{name} failed after {tries} tries: see {log}")
+
+
+NO_RETRY_EXIT = 3
+"""Exit code a step uses for a failure that another try would repeat (run_analysis: out of GPU memory)."""
 
 
 def last_error(log, width=300):

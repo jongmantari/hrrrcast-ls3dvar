@@ -59,7 +59,8 @@ checks follow (`ANALYSIS-STATE RUNTIME CHECKS` in the log): `anchor_error` must 
 `gradient_norm` above 0, otherwise the run stops with exit code 2. The gradient check is skipped for
 `control_vector: blocks`, whose solve never differentiates the decoder; for `pca` and `latent` it runs,
 and when the GPU runs out of memory doing it (large domains) the run stops with exit code 3 and says
-so.
+so. `run_cycles` does not retry exit 3 (`workflow.core.NO_RETRY_EXIT`): another try would fail the
+same way.
 
 ## 2. Observations, operators, QC (lines 365 to 505)
 

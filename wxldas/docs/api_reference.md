@@ -54,7 +54,7 @@ functions of the package (see the script for what is and isn't resolved).
 - [ls3dvar.tools.gate](#ls3dvartoolsgate) (549 lines)
 - [ls3dvar.tools.inventory](#ls3dvartoolsinventory) (191 lines)
 - [ls3dvar.workflow](#ls3dvarworkflow) (6 lines)
-- [ls3dvar.workflow.core](#ls3dvarworkflowcore) (354 lines)
+- [ls3dvar.workflow.core](#ls3dvarworkflowcore) (362 lines)
 - [ls3dvar.workflow.stages](#ls3dvarworkflowstages) (499 lines)
 
 ## ls3dvar
@@ -2145,7 +2145,7 @@ Workflow helpers for the experiment drivers (cli/run_cycles.py, cli/run_forecast
 
 ## ls3dvar.workflow.core
 
-`wxldas/ls3dvar/workflow/core.py`, 354 lines
+`wxldas/ls3dvar/workflow/core.py`, 362 lines
 
 Shared pieces of the experiment drivers (run_cycles, run_forecasts): the step runner, config expansion, times and the code version.
 
@@ -2245,43 +2245,43 @@ line 168. Run one module per process, as `python -m MODULE args` (or through det
 
 #### `Steps.__init__(self, repo, python=None, deterministic=True, timeout=900, retries=3, retry_wait=20, kill_after=30, env=None, progress_file=None, echo=print)`
 
-line 178. Set the environment (deterministic TF flags when asked), timeouts and retries, locate tools/det_runner.py, and install SIGTERM / SIGINT handlers.
+line 179. Set the environment (deterministic TF flags when asked), timeouts and retries, locate tools/det_runner.py, and install SIGTERM / SIGINT handlers.
 
 called by: `cli.run_cycles:Cycler.__init__`, `cli.run_forecasts:main`
 
 #### `Steps._stop(self, signum, frame)`
 
-line 208. Signal handler: kill the running step, record 'stopped' in progress.json, exit.
+line 209. Signal handler: kill the running step, record 'stopped' in progress.json, exit.
 
 calls: `workflow.core:Steps._kill`, `workflow.core:Steps.progress`
 
 #### `Steps._kill(self, p)`
 
-line 215. SIGTERM to the process group of p, SIGKILL after kill_after seconds.
+line 216. SIGTERM to the process group of p, SIGKILL after kill_after seconds.
 
 called by: `workflow.core:Steps._stop`, `workflow.core:Steps.run`
 
 #### `Steps.command(self, module, args)`
 
-line 228. The command line of a step: python -m MODULE args, or python det_runner.py MODULE args when deterministic.
+line 229. The command line of a step: python -m MODULE args, or python det_runner.py MODULE args when deterministic.
 
 called by: `workflow.core:Steps.run`
 
 #### `Steps.progress(self, **kw)`
 
-line 236. Update progress.json (cycle, step, state, pid, time) for status and stop.
+line 237. Update progress.json (cycle, step, state, pid, time) for status and stop.
 
 called by: `workflow.core:Steps._stop`, `workflow.core:Steps.run`
 
 #### `Steps._echo_new(self, log, pos, partial, watch, prefix, final=False)`
 
-line 247. echo the lines added to `log` since byte `pos` that match `watch`
+line 248. echo the lines added to `log` since byte `pos` that match `watch`
 
 called by: `workflow.core:Steps.run`
 
 #### `Steps.run(self, name, module, args, log, append=False, retry=True, watch=None, prefix='    ', poll=1.0, timeout=None, timeout_name='runtime.step_timeout', cmd=None, cw...)`
 
-line 265. run MODULE ARGS with stdout+stderr into `log`; raises StepFailed after the last try. watch: compiled regex; matching log lines are echoed while the step runs. cmd:   a full command line instead of MODULE ARGS (scripts: prep / post stages); cwd / env: its working directory and extra environment variables. Returns the run time [s] of the successful try.
+line 266. run MODULE ARGS with stdout+stderr into `log`; raises StepFailed after the last try. watch: compiled regex; matching log lines are echoed while the step runs. cmd:   a full command line instead of MODULE ARGS (scripts: prep / post stages); cwd / env: its working directory and extra environment variables. Returns the run time [s] of the successful try.
 
 calls: `workflow.core:StepFailed`, `workflow.core:Steps._echo_new`, `workflow.core:Steps._kill`, `workflow.core:Steps.command`, `workflow.core:Steps.progress`, `workflow.core:fmt_seconds`, `workflow.core:last_error`
 
@@ -2289,19 +2289,19 @@ called by: `cli.run_forecasts:main`
 
 ### `last_error(log, width=300)`
 
-line 328. The last line of a failed step's log that names the error (the end of a Python traceback, or a line with Error / FAIL / Killed), or else its last non-empty line; '' if the log is missing.
+line 336. The last line of a failed step's log that names the error (the end of a Python traceback, or a line with Error / FAIL / Killed), or else its last non-empty line; '' if the log is missing.
 
 called by: `workflow.core:Steps.run`
 
 ### `fmt_seconds(s)`
 
-line 341. Seconds as '2m07s'.
+line 349. Seconds as '2m07s'.
 
 called by: `cli.run_cycles:Cycler.analysis`, `cli.run_cycles:Cycler.background`, `cli.run_cycles:Cycler.forecasts`, `cli.run_forecasts:main`, `workflow.core:Steps.run`, `workflow.stages:Stages._run`, `workflow.stages:run_push`
 
 ### `pid_alive(pid)`
 
-line 347. True when a process with this pid exists.
+line 355. True when a process with this pid exists.
 
 called by: `cli.run_cycles:cmd_check`, `cli.run_cycles:cmd_run`, `cli.run_cycles:cmd_status`, `cli.run_cycles:cmd_stop`
 
