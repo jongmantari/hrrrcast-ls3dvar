@@ -400,6 +400,7 @@ cli.run_cycles:main
 |   |   |-- workflow.core:hours
 |   |   |-- workflow.core:save_yaml
 |   |   `-- workflow.core:ymd_hh (above)
+|   |-- cli.run_cycles:_Tee.__init__
 |   |-- cli.run_cycles:cmd_check (above)
 |   |-- cli.run_cycles:dict_enabled
 |   |-- workflow.core:pid_alive (above)

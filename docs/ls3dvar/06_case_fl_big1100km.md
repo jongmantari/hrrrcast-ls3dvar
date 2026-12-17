@@ -89,8 +89,9 @@ so staging takes about 70 minutes. The ASOS download covers four networks and re
 November: about 50 minutes on 17 Dec 2026 (FL 14, AL 9, GA 19, MS 10 minutes). A few `FAIL ... 429`
 lines are normal: the IEM server limits request rates, and the station-month is fetched on the next
 sync. The mirror is shared by all domains, so if another case already synced these months into the same
-data folder, add `ASOS_SKIP_SYNC=1` to skip the download. Then each cycle takes about 7 to 10 minutes
-(analysis, two 3-hour forecasts, verification). In all, about 2 to 3 hours the first time; a rerun with
+data folder, add `ASOS_SKIP_SYNC=1` to skip the download. Then each cycle takes about 9 minutes
+(measured 17 Dec 2026: background 0.6 minutes, analysis 2.2, two 3-hour forecasts 2.9 each,
+verification 0.6). In all, about 2 to 3 hours the first time; a rerun with
 `SKIP_PREP=1` skips the staging. Disk: about 25 GB is a safe estimate (the panhandle case
 used about 12 GB, and this grid is 2.2 times larger).
 
@@ -162,11 +163,11 @@ not identical ones; note any difference larger than a few percent.
 
 | Slide | Quantity | Slides | Where in the rerun | Rerun |
 |---|---|---|---|---|
-| 4 | Stations at 13 UTC: assimilated / held out | 209 / 50 | `obs_diag_summary.csv`, cycle 20261124T13Z, `assimilated` and `held_out` rows | |
+| 4 | Stations at 13 UTC: assimilated / held out | 209 / 50 | `obs_diag_summary.csv`, cycle 20261124T13Z, `assimilated` and `held_out` rows | T2M 204 / 48 (50 stations never assimilated) |
 | 4 | REFC superobs per cycle (6-km boxes) | 34,048 | `analysis.log` | |
-| 5 | Held-out RMS, background → analysis, T2M (K) | 1.53 → 1.33 | held-out table, lead 0, `obs bg` → `obs an`; or `obs_diag_summary.csv`, `held_out` rows, `omb_rms` → `oma_rms` | |
-| 5 | Same, station pressure (Pa) | 62.8 → 58.7 | held-out table, lead 0 | |
-| 5 | Same, U10 (m/s) | 1.46 → 1.26 | held-out table, lead 0 | |
+| 5 | Held-out RMS, background → analysis, T2M (K) | 1.53 → 1.33 | held-out table, lead 0, `obs bg` → `obs an`; or `obs_diag_summary.csv`, `held_out` rows, `omb_rms` → `oma_rms` | 1.48 → 1.28 (a) |
+| 5 | Same, station pressure (Pa) | 62.8 → 58.7 | held-out table, lead 0 | 62.5 → 57.9 (a) |
+| 5 | Same, U10 (m/s) | 1.46 → 1.26 | held-out table, lead 0 | 1.44 → 1.24 (a) |
 | 13 | Held-out improvement, dew point, 1 to 3 h | +9 to +11% | held-out table, `impr%`, leads 1 to 3 | |
 | 13 | Held-out improvement, T2M, analysis → 3 h | +13% → +2% | held-out table, `impr%`, leads 0 and 3 | |
 | 13 | Held-out improvement, U10, analysis → 3 h | +14% → +5% | held-out table | |
@@ -175,9 +176,19 @@ not identical ones; note any difference larger than a few percent.
 | 14 | Against the HRRR analysis, T2M, analysis → 3 h | +7% → 0 | all-stations table, `ref` `impr%` | |
 | 14 | Against the HRRR analysis, pressure at 3 h; TMP850 | −2%; −1% | all-stations table, `ref` `impr%` | |
 | 15 | REFC FSS (27 km, ≥ 20 dBZ), DA vs no DA, analysis; 1 h | 0.94 vs 0.47; 0.28 vs 0.20 | not computed by the run (section 6) | |
-| 16 | Analysis time per cycle; iterations | 0.3 min; 32 to 35 | `analysis.log` | |
-| 16 | 3-h forecast, from analysis and from background | 3.0 min each | `run.log` step times | |
-| 16 | Verification per cycle | 0.7 min | `run.log` step times | |
+| 16 | Analysis time per cycle; iterations | 0.3 min; 32 to 35 | `analysis.log` | 2.2 min, of which the minimization takes about 4 s (b); 33 to 35 |
+| 16 | 3-h forecast, from analysis and from background | 3.0 min each | `run.log` step times | 2.9 min each |
+| 16 | Verification per cycle | 0.7 min | `run.log` step times | 0.6 min |
+
+Rerun: `fl_big1100km_20261124_blocks_diag`, 17 Dec 2026, on the laptop (Blackwell GPU),
+with blocks control and the code at patch 0022.
+
+(a) The mean of the four cycles' held-out O-B and O-A rms from each `analysis.log`. The slides may have
+pooled all stations before taking the rms, so small differences are expected.
+
+(b) The rest of the analysis time is loading the model and building the observation operators, which
+the slides' 0.3 minutes did not include. At 15 UTC the held-out station pressure got slightly worse
+(71.8 → 72.1 Pa) while the other variables improved by 7 to 16%.
 
 ## 7. Figures
 

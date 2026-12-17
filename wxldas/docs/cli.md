@@ -24,7 +24,7 @@ python -m ls3dvar.cli.run_cycles import-old OLD_EXPERIMENT_DIR           # repea
 | Command | Function | What it does |
 |---|---|---|
 | `check` | `cmd_check` | Prints the resolved settings, inputs per hour (`ref:2 obs:1/1`), the code version, whether another LS-3DVar step is running (`GPU: free`), the resume compatibility, and for `pipeline` the prep/post parts. Returns non-zero on problems (`!!` lines) |
-| `run` | `cmd_run` -> `Cycler.run` | `check`, then the cycles in the foreground (`--detach`: in the background, log `<exp>/run.log`, pid `<exp>/driver.pid`). Refuses when `check` fails unless `--force` |
+| `run` | `cmd_run` -> `Cycler.run` | `check`, then the cycles in the foreground, with the console copied to `<exp>/run.log` (`--detach`: in the background, log `<exp>/run.log`, pid `<exp>/driver.pid`). Refuses when `check` fails unless `--force` |
 | `status` | `cmd_status` | Running or not, current cycle and step (`progress.json`), newest files |
 | `tail` | | Follows `run.log` |
 | `stop` | `cmd_stop` | Stops this experiment's driver and its step processes |

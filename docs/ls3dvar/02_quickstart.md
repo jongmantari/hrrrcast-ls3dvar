@@ -145,7 +145,7 @@ Everything goes under the data folder:
 
 ```
 ls3dvar-fl/experiments/fl_panhandle/fl_panhandle_20261124_blocks/
-  run.log                      the console output
+  run.log                      the console output (foreground and --detach runs alike)
   verification.csv             every station and every reference score, one row per state/variable/lead/cycle
   verification_heldout.csv     the same, held-out stations only
   obs_diag_all.csv             every observation of every cycle: O-B, O-A, QC status (assimilated,

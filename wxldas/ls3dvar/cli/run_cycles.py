@@ -207,6 +207,27 @@ class Experiment:
 
 
 # ============================================================================ helpers
+class _Tee:
+    """A text stream that writes to the console and to a log file at once (foreground runs keep run.log)."""
+
+    def __init__(self, stream, logf):
+        self.stream, self.logf = stream, logf
+
+    def write(self, text):
+        """Write to both."""
+        self.stream.write(text)
+        self.logf.write(text)
+        return len(text)
+
+    def flush(self):
+        """Flush both."""
+        self.stream.flush()
+        self.logf.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
 def log_print(msg=""):
     """Print with flush."""
     print(msg, flush=True)
@@ -771,6 +792,10 @@ def cmd_run(x, a, mode="run"):
         print(f"follow: python -m ls3dvar.cli.run_cycles tail {x.path}")
         return 0
     pidf.write_text(str(os.getpid()))
+    if not getattr(a, "attached_child", False):        # foreground: console and run.log both
+        logf = open(log, "a", buffering=1)
+        logf.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')}  run_cycles {mode} {x.path} =====\n")
+        sys.stdout, sys.stderr = _Tee(sys.stdout, logf), _Tee(sys.stderr, logf)
     cyc = None
     try:
         cyc = Cycler(x, force=a.force)
