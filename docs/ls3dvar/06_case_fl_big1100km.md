@@ -154,11 +154,3 @@ the held-out rows are the independent check of the analysis: their O-A should be
 O-B, but by less than for the assimilated rows. The same table over all cycles is printed at the end of
 `run.log`. For an experiment run before this was added: `run_cycles results <experiment folder>`
 writes both files.
-
-## 6. Figures
-
-The slides' maps (stations, increments, T2M, dew point, wind, 850 hPa, reflectivity) and the FSS
-scores came from a separate script, `make_slide_figs.py`, that was kept in the old data folder and is
-lost. Everything it plotted is in the experiment folder: `background.npz`, `analysis.npz` and the
-forecasts of each cycle, the HRRR analyses under `runs/fl_big1100km/reference/`, the MRMS fields
-under `mrms/fl_big1100km/`, and the per-station O-B / O-A in `obs_diag_all.csv` and each cycle's `obsdiag_*.nc4` (section 5).
