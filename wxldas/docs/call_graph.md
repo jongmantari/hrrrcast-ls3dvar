@@ -535,6 +535,7 @@ cli.run_analysis:main
 |-- obs.diag:ObsDiag.write
 |   `-- obs.diag:ObsDiag.table
 |       `-- obs.diag:_epoch
+|-- obs.diag:write_like_input
 |-- obs.diag:write_refc_diag
 |-- obs.grid:build_station_indices
 |   `-- obs.grid:station_to_grid

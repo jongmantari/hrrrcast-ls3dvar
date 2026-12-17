@@ -16,6 +16,12 @@ Files (JEDI-style group names, one Location per station-variable report):
     EffectiveQC/value     0 assimilated, 1 held out, 2 blacklist, 3 network check, 4 buddy check,
                           5 innovation (background) check
 
+  obsdiag_<input file name>   (write_like_input) for every observation file read: a copy of the input
+    file (same Location dimension, groups, variables, attributes) with added groups, one variable per
+    observed quantity (input name and units): hofx0 = H(x_b), hofx1 = H(x_a), ombg = y - H(x_b),
+    oman = y - H(x_a), EffectiveError (error used), EffectiveQC (codes above, plus 6 missing in the file,
+    7 not used: range check, time window, thinning or outside the domain). Fill value where not used.
+
   refc_diag_<cycle>.nc   MRMS REFC pseudo-obs (superob tiles)
     Location: tileRow tileColumn latitude longitude ObsValue ObsError hofx0 hofx1 ombg oman
     grid (tile_y, tile_x): obs hofx0 hofx1 ombg oman, NaN where no MRMS coverage
@@ -30,6 +36,10 @@ import tensorflow as tf
 
 QC_ASSIMILATED, QC_HELDOUT, QC_BLACKLIST, QC_NETWORK, QC_BUDDY, QC_GROSS = range(6)
 QC_MEANING = "0 assimilated, 1 held out, 2 blacklist, 3 network check, 4 buddy check, 5 innovation check"
+QC_MISSING, QC_NOT_USED = 6, 7
+QC_MEANING_FILE = (QC_MEANING + ", 6 missing in the file, 7 not used (range check, time window, thinning "
+                   "or outside the domain)")
+IODA_FILL_FLOAT = -3.3687953e38
 
 
 def _qc_code(reason):
@@ -126,7 +136,9 @@ class ObsDiag:
                 gridRow=iy.astype(np.int32), gridColumn=ix.astype(np.int32),
                 ObsValue=y, ObsError=v["err"], EffectiveError=v["sigma"].astype(np.float64),
                 hofx0=hb, hofx1=ha, ombg=y - hb, oman=y - ha,
-                EffectiveQC=qc, qcReason=reason)))
+                EffectiveQC=qc, qcReason=reason,
+                sourceFile=[o.file for o in v["obs"]],
+                locationIndex=[-1 if o.loc is None else int(o.loc) for o in v["obs"]])))
         return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
     # ------------------------------------------------------------------
@@ -173,6 +185,68 @@ class ObsDiag:
         if csv:
             df.to_csv(path_nc.with_suffix(".csv"), index=False)
         return df
+
+
+def write_like_input(df, out_dir, prefix="obsdiag_", attrs=None):
+    """
+    JEDI-style diagnostics in the layout of the input: for every observation file in df (column
+    sourceFile, from ObsDiag.table), a copy of that file named prefix + its name in out_dir, with the
+    same Location dimension, groups, variables and attributes, plus the groups hofx0, hofx1, ombg, oman,
+    EffectiveError and EffectiveQC. Each added group has one variable per observed quantity of that file,
+    named as in ObsValue / DerivedObsValue, with its units. Locations the analysis did not use keep the
+    fill value, with EffectiveQC 6 (missing in the file) or 7 (not used). Returns the written paths.
+    """
+    import shutil
+    import netCDF4 as nc
+    out_dir = Path(out_dir)
+    if df is None or not len(df) or "sourceFile" not in df:
+        return []
+    used = df[df["sourceFile"].notna() & (df["locationIndex"] >= 0)]
+    written = []
+    for src, g in used.groupby("sourceFile"):
+        out = out_dir / f"{prefix}{Path(src).name}"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, out)
+        with nc.Dataset(out, "a") as ds:
+            n = len(ds.dimensions["Location"])
+            for k, v in (attrs or {}).items():
+                ds.setncattr(f"ls3dvar_{k}", str(v))
+            ds.setncattr("EffectiveQC_meaning", QC_MEANING_FILE)
+
+            def source_var(name):
+                for grp in ("ObsValue", "DerivedObsValue"):
+                    if grp in ds.groups and name in ds.groups[grp].variables:
+                        return ds.groups[grp].variables[name]
+                return None
+
+            for name, gv in g.groupby("variableName"):
+                idx = gv["locationIndex"].to_numpy(np.int64)
+                src_var = source_var(name)
+                units = getattr(src_var, "units", None) if src_var is not None else None
+                qc = np.full(n, QC_NOT_USED, np.int32)
+                if src_var is not None:
+                    vals = np.ma.filled(np.ma.asarray(src_var[:], dtype=np.float64), np.nan)
+                    qc[~np.isfinite(vals) | (vals <= IODA_FILL_FLOAT * 0.99)] = QC_MISSING
+                qc[idx] = gv["EffectiveQC"].to_numpy(np.int32)
+                for grp, col, long_name in (("hofx0", "hofx0", "H(x) of the background"),
+                                            ("hofx1", "hofx1", "H(x) of the analysis"),
+                                            ("ombg", "ombg", "observation minus background"),
+                                            ("oman", "oman", "observation minus analysis"),
+                                            ("EffectiveError", "EffectiveError", "observation error used")):
+                    G = ds.groups[grp] if grp in ds.groups else ds.createGroup(grp)
+                    a = np.full(n, IODA_FILL_FLOAT, np.float32)
+                    a[idx] = gv[col].to_numpy(np.float32)
+                    var = G.createVariable(name, "f4", ("Location",), fill_value=IODA_FILL_FLOAT)
+                    var.long_name = long_name
+                    if units:
+                        var.units = units
+                    var[:] = a
+                G = ds.groups["EffectiveQC"] if "EffectiveQC" in ds.groups else ds.createGroup("EffectiveQC")
+                var = G.createVariable(name, "i4", ("Location",))
+                var.flag_meanings = QC_MEANING_FILE
+                var[:] = qc
+        written.append(out)
+    return written
 
 
 def write_refc_diag(path_nc, pseudo, x_b, x_a, box, lats, lons, grid_shape, attrs=None):

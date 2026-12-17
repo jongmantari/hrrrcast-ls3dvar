@@ -155,6 +155,8 @@ class ObservationProvider:
                     source=source_name,
                     time=None if np.isnat(times[i]) else times[i],
                     elevation=None if np.isnan(elev[i]) else float(elev[i]),
+                    file=str(ncfile),
+                    loc=int(i),
                 )
 
             # -------------------------------------------

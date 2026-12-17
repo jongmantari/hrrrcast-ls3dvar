@@ -167,6 +167,9 @@ experiments/<domain>/<exp>/
     obs_diag_<cycle>.nc/.csv    every station report: ObsValue, ObsError, hofx0 = H(x_b), hofx1 = H(x_a),
                                 ombg, oman, EffectiveQC (0 assimilated, 1 held out, 2 blacklist,
                                 3 network check, 4 buddy check, 5 innovation check)
+    obsdiag_<obs file>.nc4      each input obs file (e.g. obsdiag_asos_obs_20261124T12Z.nc4) in its own layout:
+                                the same Location, groups and attributes, plus hofx0, hofx1, ombg, oman,
+                                EffectiveError, EffectiveQC per observed variable (6 missing, 7 not used)
     refc_diag_<cycle>.nc        MRMS pseudo-observation tiles: O-B, O-A
     ls3dvar/                    analysis working folder
       sigma_b_sweep.csv         one row per B tried (normally one): increments, O-B -> O-A per variable
@@ -177,7 +180,7 @@ experiments/<domain>/<exp>/
         lbfgs_history_outer_00.csv  one row per solver evaluation: J, Jb, Jo per group, |grad|
         cost_convergence_outer_00.png, observation_costs_outer_00.png, innovation_gradient_outer_00.png
         station_report_stn0of5.csv  per station: O-B, O-A, held-out flag, QC rejections
-        obs_diag_<cycle>.nc/.csv, refc_diag_<cycle>.nc   (originals of the copies above)
+        obs_diag_<cycle>.nc/.csv, obsdiag_<obs file>.nc4, refc_diag_<cycle>.nc   (originals of the copies above)
     fcst_an_f01.npz ... f03     forecasts from the analysis
     fcst_bg_f01.npz ... f03     forecasts from the background
     fcst_an.log, fcst_bg.log

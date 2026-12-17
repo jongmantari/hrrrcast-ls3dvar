@@ -115,7 +115,7 @@ from ls3dvar.obs.operators import (  # noqa: E402
 from ls3dvar.analysis.diagnostics import plot_convergence  # noqa: E402
 from ls3dvar.obs.types import SurfaceObservationSet  # noqa: E402
 from ls3dvar.obs.grid import build_station_indices  # noqa: E402
-from ls3dvar.obs.diag import ObsDiag, write_refc_diag  # noqa: E402
+from ls3dvar.obs.diag import ObsDiag, write_like_input, write_refc_diag  # noqa: E402
 
 OUTER_LOOPS = 2
 INNER_MAXITER = 40
@@ -907,14 +907,17 @@ def main():
                           holdout=args.holdout_stations or args.fold or args.holdout)
             f_obs, f_refc = sb_dir / f"obs_diag_{cyc}.nc", sb_dir / f"refc_diag_{cyc}.nc"
             ddf = diag.write(f_obs, x_b, x_a, held_flag, attrs=dattrs)
+            f_like = write_like_input(ddf, sb_dir, attrs=dattrs)       # input file layout + hofx/ombg/oman/QC
             rsum = write_refc_diag(f_refc, pseudo, x_b, x_a, po_box, hrrr["lats"], hrrr["lons"],
                                    x_b.shape[1:3], attrs=dattrs)
             if args.analysis_out:
                 cdir = Path(args.analysis_out).parent
-                for f_ in (f_obs, f_obs.with_suffix(".csv"), f_refc):
+                for f_ in (f_obs, f_obs.with_suffix(".csv"), f_refc, *f_like):
                     if f_.exists():
                         shutil.copyfile(f_, cdir / f_.name)
             print(f"  obs diagnostics -> {f_obs}  ({len(ddf)} reports)")
+            for f_ in f_like:
+                print(f"  obs diagnostics in the input layout -> {f_}")
             if len(ddf):
                 for (vk, qc_), g_ in ddf.groupby(["variableKey", "EffectiveQC"]):
                     print(f"    {vk:4s} QC={qc_}  n={len(g_):4d}  "

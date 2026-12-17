@@ -44,7 +44,7 @@ follow JEDI: $`\mathrm{ombg} = y - H(\mathbf x_b)`$ and $`\mathrm{oman} = y - H(
 
 | Name | What it does |
 |---|---|
-| `SurfaceObservation` | Dataclass: `station, lat, lon, variable` (IODA name), `value` (physical units), `error`, `source` (network: asos, tempest, grenade), `time` (datetime64[s] or None), `elevation` (m or None) |
+| `SurfaceObservation` | Dataclass: `station, lat, lon, variable` (IODA name), `value` (physical units), `error`, `source` (network: asos, tempest, grenade), `time` (datetime64[s] or None), `elevation` (m or None), `file` and `loc` (the observation file and its `Location` index; None for manual or JSON input) |
 | `SurfaceObservationSet(observations)` | A list of observations with accessors |
 | `.values()`, `.errors()`, `.latitudes()`, `.longitudes()` | float32 arrays |
 | `.stations()`, `.times()` | station ids; times as datetime64[s] (NaT when missing) |
@@ -152,6 +152,7 @@ docstring for every key).
 | Name | What it does |
 |---|---|
 | `QC_ASSIMILATED..QC_GROSS`, `QC_MEANING` | Codes 0 assimilated, 1 held out, 2 blacklist, 3 network check, 4 buddy check, 5 innovation check |
+| `QC_MISSING`, `QC_NOT_USED`, `QC_MEANING_FILE` | Two more codes for the files in the input layout: 6 missing in the file, 7 not used (the reader's range check, the time window, thinning or outside the domain) |
 | `_qc_code(reason)` | Rejection text to code |
 | `_epoch(t)` | datetime64 to IODA int64 seconds (the IODA missing value when None) |
 | `ObsDiag()` | Collects per-variable lists during the analysis |
@@ -159,11 +160,22 @@ docstring for every key).
 | `._mark(key, before, kept, reasons)` | Marks the reports in `before` but not in `kept` as rejected, with a reason |
 | `.reject_gross(key, before, kept, threshold=None)` | `_mark` with "innovation abs(O-B) > threshold" |
 | `.reject_qc(key, before, kept, rejected_rows)` | `_mark` with the `ObsQC` reasons |
-| `.table(x_b, x_a, held_flag)` | One row per report: metadata, `ObsValue`, `ObsError`, `EffectiveError`, `hofx0` = $`H(\mathbf x_b)`$, `hofx1` = $`H(\mathbf x_a)`$, `ombg`, `oman`, `EffectiveQC`, `qcReason` |
+| `.table(x_b, x_a, held_flag)` | One row per report: metadata, `ObsValue`, `ObsError`, `EffectiveError`, `hofx0` = $`H(\mathbf x_b)`$, `hofx1` = $`H(\mathbf x_a)`$, `ombg`, `oman`, `EffectiveQC`, `qcReason`, `sourceFile`, `locationIndex` |
 | `.write(path_nc, x_b, x_a, held_flag, attrs=None, csv=True)` | Writes the table as NetCDF4 with JEDI-style groups (`MetaData/`, `ObsValue/`, `hofx0/`, ...) and as CSV |
+| `write_like_input(df, out_dir, prefix="obsdiag_", attrs=None)` | For every observation file in the table: a copy named `obsdiag_<input name>` with the same `Location` dimension, groups, variables and attributes, plus groups `hofx0`, `hofx1`, `ombg`, `oman`, `EffectiveError`, `EffectiveQC`, each with one variable per observed quantity (input name and units). Unused locations: fill value, `EffectiveQC` 6 or 7. Returns the paths |
 | `write_refc_diag(path_nc, pseudo, x_b, x_a, box, lats, lons, grid_shape, attrs=None)` | REFC pseudo-observation tiles: per tile `ObsValue, ObsError, hofx0, hofx1, ombg, oman` with its centre lat/lon, and the same on a `(tile_y, tile_x)` grid (NaN where MRMS has no coverage); returns rms of O-B and O-A per channel |
 
-Reading a diagnostics file:
+Reading the file in the input layout (same `Location` as the obs-database file, so the two line up):
+
+```python
+import netCDF4 as nc
+with nc.Dataset("obsdiag_asos_obs_20261124T12Z.nc4") as ds:
+    t_omb = ds["ombg/airTemperatureAt2M"][:]          # masked where not used
+    t_qc  = ds["EffectiveQC/airTemperatureAt2M"][:]   # 0 assimilated, 1 held out, 2-5 rejected, 6 missing, 7 not used
+    stn   = ds["MetaData/stationIdentification"][:]
+```
+
+Reading the one-row-per-report file:
 
 ```python
 import xarray as xr

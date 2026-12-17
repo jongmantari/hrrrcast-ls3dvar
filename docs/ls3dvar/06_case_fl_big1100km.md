@@ -119,9 +119,21 @@ DATA_DIR=~/ls3dvar-fl-big ./run.sh python -m ls3dvar.cli.run_cycles results \
 
 ## 5. Observation diagnostics: O-B and O-A with QC and hold-out
 
-Every analysis writes `<cycle>/obs_diag_<cycle>.csv` (and `.nc`): one row per station report that
-reached the analysis, assimilated or not. At the end of the run (and again with `run_cycles results`)
-they are combined in the experiment folder:
+Every analysis writes two kinds of diagnostics into its cycle folder:
+
+- `obsdiag_asos_obs_<cycle>.nc4`: the cycle's input observation file
+  (`obsdb/fl_big1100km/asos/<cycle>/asos_obs_<cycle>.nc4`) in its own layout, the same `Location`
+  dimension, groups, variables and attributes, plus the groups `hofx0` = $`H(\mathbf x_b)`$, `hofx1` =
+  $`H(\mathbf x_a)`$, `ombg` (O-B), `oman` (O-A), `EffectiveError` and `EffectiveQC`, with one variable
+  per observed quantity (`airTemperatureAt2M`, `dewPointTemperatureAt2M`, `windEastwardAt10M`,
+  `windNorthwardAt10M`, `stationPressure`). Location `i` of the diagnostics is location `i` of the input,
+  as in JEDI's output files. Locations the analysis did not use keep the fill value, with `EffectiveQC`
+  6 (missing in the file) or 7 (not used: range check, time window, thinning or outside the domain).
+- `obs_diag_<cycle>.csv` (and `.nc`): the same information as one row per report that reached the
+  analysis, with the input file and location index in `sourceFile` and `locationIndex`.
+
+At the end of the run (and again with `run_cycles results`) the csv files are combined in the
+experiment folder:
 
 | File | Contents |
 |---|---|
@@ -130,7 +142,8 @@ they are combined in the experiment folder:
 
 `status` spells out `EffectiveQC`: `assimilated` (0), `held_out` (1: never assimilated, kept for
 scoring), `rejected_blacklist` (2), `rejected_network` (3), `rejected_buddy` (4) and
-`rejected_innovation` (5: the background check); `qcReason` gives the detail of a rejection. Held-out
+`rejected_innovation` (5: the background check); `qcReason` gives the detail of a rejection. Codes 6
+and 7 occur only in the files in the input layout. Held-out
 and rejected reports have O-B and O-A too, computed with the same operators as the assimilated ones, so
 the held-out rows are the independent check of the analysis: their O-A should be smaller than their
 O-B, but by less than for the assimilated rows. The same table over all cycles is printed at the end of

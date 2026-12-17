@@ -14,7 +14,8 @@ import numpy as np
 class SurfaceObservation:
     """
     One report of one variable: station, lat, lon, variable (IODA name), value (physical units), error,
-    source (network), time (datetime64[s] or None), elevation (m or None).
+    source (network), time (datetime64[s] or None), elevation (m or None), and the observation file and
+    Location index it was read from (None for manual or JSON input).
     """
 
     station: str
@@ -40,6 +41,14 @@ class SurfaceObservation:
     # station elevation [m] (None if not in file); for pressure height correction
     #
     elevation: Optional[float] = None
+
+    #
+    # where the report came from: observation file and its Location index (None for manual/JSON input);
+    # used to write the diagnostics in the layout of the input file (obs.diag.write_like_input)
+    #
+    file: Optional[str] = None
+
+    loc: Optional[int] = None
 
 
 # =====================================================
