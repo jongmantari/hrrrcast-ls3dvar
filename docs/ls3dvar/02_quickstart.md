@@ -117,12 +117,12 @@ ASOS_SKIP_SYNC=1 SKIP_PREP=1 CONTROL=pca DATA_DIR=./ls3dvar-fl ./run.sh case fl_
 
 - `SKIP_PREP=1` reuses the inputs already staged in `ls3dvar-fl` (HRRR/GFS, MRMS, ASOS through 18Z).
   Leave it out on a fresh data folder or a new date: the run then downloads and prepares everything
-  first (see [02_inputs.md](02_inputs.md)). Preparation is the slow part: about 8 to 11 minutes per
+  first (see [03_inputs.md](03_inputs.md)). Preparation is the slow part: about 8 to 11 minutes per
   hour for HRRR/GFS on the laptop, and 20 to 40 minutes for the first ASOS sync of a month.
 - `ASOS_SKIP_SYNC=1` skips refreshing the IEM station mirror. It only matters when `SKIP_PREP` is off.
 - The experiment is named `<case>_<control>` (here `fl_panhandle_20261124_blocks` and `..._pca`). Set
   `EXP_NAME=...` to choose another name. Use a new name for each variant: rerunning an existing name
-  resumes it (see [03_cycling.md](03_cycling.md#5-resume)).
+  resumes it (see [04_cycling.md](04_cycling.md#5-resume)).
 
 **One cycle only:** override the period.
 
@@ -147,7 +147,7 @@ ls3dvar-fl/experiments/fl_panhandle/fl_panhandle_20261124_blocks/
   run.log                      the console output
   verification.csv             every station and every reference score, one row per state/variable/lead/cycle
   verification_heldout.csv     the same, held-out stations only
-  20261124T12Z/ ... 20261124T15Z/   one folder per cycle (files listed in 03_cycling.md)
+  20261124T12Z/ ... 20261124T15Z/   one folder per cycle (files listed in 04_cycling.md)
 ```
 
 The end of `run.log` has two summary tables, all stations and held-out stations only. For example (blocks):
@@ -179,6 +179,6 @@ experiments/fl_big/fl_big_ws --domain fl_big` writes `ls3dvar-fl/slide_fig/`.
 
 ## 7. Next
 
-- A new date, a new domain or your own observations: [02_inputs.md](02_inputs.md).
-- What each step does and which settings change it: [03_cycling.md](03_cycling.md).
+- A new date, a new domain or your own observations: [03_inputs.md](03_inputs.md).
+- What each step does and which settings change it: [04_cycling.md](04_cycling.md).
 - All container settings: [../../docker/README.md](../../docker/README.md).

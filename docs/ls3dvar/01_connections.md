@@ -57,9 +57,9 @@ flowchart TB
 | Step | Program | What it does | Docs |
 |---|---|---|---|
 | Launch on AWS | `aws/ls3dvar/launch.sh` | Starts a GPU instance whose boot script downloads the bundle, loads the image and runs `run.sh case ...`; results go to S3 | [aws/ls3dvar/README.md](../../aws/ls3dvar/README.md) |
-| Start the container | `docker/run.sh` | `docker run` with the GPU, `/data`, `/models` and the settings you set in the environment | [04_repo_reference.md](04_repo_reference.md#1-docker) |
-| Settings | `docker/entrypoint.sh` | Reads the case, then the domain file, then fills the two templates | [03_cycling.md](03_cycling.md) |
-| Staging | `scripts/realtime/*`, `run_cycle.sh`, `src/*.py` | HRRR and GFS reference, MRMS radar, ASOS stations to IODA, per-cycle observation folders | [02_inputs.md](02_inputs.md) |
+| Start the container | `docker/run.sh` | `docker run` with the GPU, `/data`, `/models` and the settings you set in the environment | [05_repo_reference.md](05_repo_reference.md#1-docker) |
+| Settings | `docker/entrypoint.sh` | Reads the case, then the domain file, then fills the two templates | [04_cycling.md](04_cycling.md) |
+| Staging | `scripts/realtime/*`, `run_cycle.sh`, `src/*.py` | HRRR and GFS reference, MRMS radar, ASOS stations to IODA, per-cycle observation folders | [03_inputs.md](03_inputs.md) |
 | Cycling | `ls3dvar.cli.run_cycles` | Background, analysis, forecasts and verification for every hour, each step a separate process | [wxldas/docs/cli.md](../../wxldas/docs/cli.md#run_cycles) |
 | One analysis | `ls3dvar.cli.run_analysis` | Encode the background, read and check the observations, minimize, write the analysis | [wxldas/docs/run_analysis.md](../../wxldas/docs/run_analysis.md) |
 
@@ -118,7 +118,7 @@ flowchart LR
 | `/models/model.keras`, `normalize-stats.nc` | mounted from the bundle's `models/` | every wxldas module that loads the model or normalizes channels | Weights and channel statistics |
 
 What wxldas writes (experiments, analyses, forecasts, verification tables) is listed in
-[03_cycling.md](03_cycling.md).
+[04_cycling.md](04_cycling.md).
 
 ## How a setting gets from the command line into wxldas
 
@@ -138,11 +138,11 @@ the case's `DOMAIN` always wins over the environment.
 | `VERIFY` | case file | `verification.enabled` | `run_cycles` |
 | `OBS_TYPES` | worked out by the entrypoint (sub-folders of `obsdb/DOMAIN`) | `observations.types` | `run_cycles` (one provider per type and cycle) |
 | `MODELS` | `run.sh` mount (`/models`) | `model_path`, `normalize_stats_nc` | `run_analysis` (`make_forecast_background` uses `ls3dvar.paths.MODEL_PATH`, the same file through the `net-diffusion/` link) |
-| `SUB_BBOX`, `SUB_HALO`, `ASOS_NETWORKS` | domain file ([04_repo_reference.md](04_repo_reference.md#3-domains)) | none: used by the staging scripts only | |
+| `SUB_BBOX`, `SUB_HALO`, `ASOS_NETWORKS` | domain file ([05_repo_reference.md](05_repo_reference.md#3-domains)) | none: used by the staging scripts only | |
 
 Everything else in the two templates is fixed there (blocks, observation errors, QC, minimizer
 settings): change it in `docker/config/` and it applies to every run. Their keys are listed in
-[04_repo_reference.md](04_repo_reference.md).
+[05_repo_reference.md](05_repo_reference.md).
 
 ## What wxldas takes from HRRRCast-live
 

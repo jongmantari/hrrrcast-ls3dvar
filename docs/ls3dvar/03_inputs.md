@@ -37,7 +37,7 @@ After running the Florida case it looks like this:
   ioda/asos/fl_panhandle/iem_asos_obs_20261124T120000Z.nc4         IODA, one file per hour
   ioda/tempest/, ioda/grenade/        optional, other station networks (you provide them)
   obsdb/fl_panhandle/asos/20261124T12Z/asos_obs_20261124T12Z.nc4   per-cycle obs database
-  experiments/fl_panhandle/<exp>/     results (see 03_cycling.md)
+  experiments/fl_panhandle/<exp>/     results (see 04_cycling.md)
 ```
 
 Several domains can share one data folder: everything except the IEM mirror (`wxbox/`) and the optional
@@ -88,7 +88,7 @@ VERIFY=true
 
 Any value except `DOMAIN` can be overridden from the environment (`START=... ./run.sh case ...`). A new
 case is a new file in `cases/`; with the source mounted (`DOCKER_ARGS`, see
-[01_quickstart.md](01_quickstart.md#3-use-the-current-code)) it is picked up without a rebuild. A new
+[02_quickstart.md](02_quickstart.md#3-use-the-current-code)) it is picked up without a rebuild. A new
 domain file needs the `domains/` folder mounted the same way (add
 `-v $S/domains:/opt/hrrrcast/domains`) or an image rebuild.
 
@@ -219,6 +219,6 @@ DATA_DIR=./ls3dvar-fl ./run.sh python -m ls3dvar.cli.run_cycles check \
     /data/runs/fl_panhandle/config/experiment_<exp>.yaml
 ```
 
-(the experiment yaml exists after the first `cycle` or `case` call; see [03_cycling.md](03_cycling.md)).
+(the experiment yaml exists after the first `cycle` or `case` call; see [04_cycling.md](04_cycling.md)).
 It lists, per hour, `ref:2` when both reference npz are present and `obs:n/m` for the observation types
 found, and checks that the GPU is free.

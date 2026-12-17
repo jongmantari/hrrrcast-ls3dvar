@@ -13,7 +13,7 @@ cycle writes. The analysis itself (`ls3dvar.cli.run_analysis`) is the subject of
       source domains/fl_panhandle.env                      SUB_BBOX, SUB_HALO, ASOS_NETWORKS
       link /models/* -> /opt/hrrrcast/net-diffusion/
       do_cycle START END
-        stage, mrms, asos, obsdb  (skipped with SKIP_PREP=1; see 02_inputs.md)
+        stage, mrms, asos, obsdb  (skipped with SKIP_PREP=1; see 03_inputs.md)
         render docker/config/analysis.template.yaml   -> /data/runs/<domain>/config/analysis_<exp>.yaml
         render docker/config/experiment.template.yaml -> /data/runs/<domain>/config/experiment_<exp>.yaml
         python -m ls3dvar.cli.run_cycles run experiment_<exp>.yaml
@@ -264,7 +264,7 @@ Command-line flags override the yaml; `run_analysis --help` lists them. The solv
 | `missing reference .../<cycle>` | that hour wasn't staged: run without `SKIP_PREP`, or `run.sh stage` for it |
 | `no staged npz for ... (run 'stage' first)` | `mrms`, `asos` or `obsdb` ran before `stage` |
 | `refuses to continue` / setting differences listed at start | resume check: use a new `EXP_NAME`, or delete the experiment folder |
-| `bmatrix: blocks only` in `check`, or `control_vector pca is not available` | the current source isn't mounted: set `DOCKER_ARGS` (01_quickstart.md step 3) |
+| `bmatrix: blocks only` in `check`, or `control_vector pca is not available` | the current source isn't mounted: set `DOCKER_ARGS` (02_quickstart.md step 3) |
 | ASOS `FAIL ... SSLError` / `Connection reset` for a few stations | IEM rate limiting; harmless unless most stations fail |
 | A step times out | `runtime.step_timeout` / `analysis_timeout` in the experiment template; the step is retried 3 times |
 | Analysis iterations much slower than about 1 s each | GPU busy or throttling: check `nvidia-smi` during the run |

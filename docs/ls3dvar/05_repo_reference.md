@@ -109,7 +109,7 @@ Start-up, in order:
 3. Sets the folders: `RUN_BASE=$DATA/runs/$DOMAIN`, `ASOS_IODA_DIR=$DATA/ioda/asos/$DOMAIN`,
    `IEM_ASOS_ROOT=$DATA/wxbox/datasets/iem-asos`.
 4. Links `/models/model.keras` and `/models/normalize-stats.nc` into `/opt/hrrrcast/net-diffusion/`.
-5. Sets defaults for every setting (table in [03_cycling.md](03_cycling.md#6-settings-reference)) and maps
+5. Sets defaults for every setting (table in [04_cycling.md](04_cycling.md#6-settings-reference)) and maps
    `CONTROL` to `CONTROL_VECTOR` (`hybrid` is accepted for `pca`; anything else stops).
 
 Commands:
@@ -147,7 +147,7 @@ Every key, with the full list of possible keys in `wxldas/ls3dvar/configs/experi
 | `experiment.output_dir` | `${DATA}/experiments/${DOMAIN}` | |
 | `experiment.code` | `ls3dvar` | which modules run the steps (`ls3dvar`, or `mantari` for the old package) |
 | `experiment.deterministic` | `false` | `true`: bit-reproducible TF (about 1.5 times slower) |
-| `experiment.resume` | `true` | skip steps whose output exists (see 03_cycling.md) |
+| `experiment.resume` | `true` | skip steps whose output exists (see 04_cycling.md) |
 | `paths.reference_dir` | `${DATA}/runs/${DOMAIN}/reference/hrrr_ana` | staged HRRR/GFS per cycle |
 | `paths.obsdb_root` | `${DATA}/obsdb/${DOMAIN}` | per-cycle observation files |
 | `background.first_cycle` | `reference_forecast` | first background: 1-h forecast from the HRRR analysis at H-1 |
@@ -244,7 +244,7 @@ width mod 8 = 7); see [../subdomain.md](../subdomain.md). Domains in the repo: `
 ## 4. scripts/realtime/
 
 Standalone input-staging scripts. The container calls them; each also runs by hand. Details and output
-formats: [02_inputs.md](02_inputs.md).
+formats: [03_inputs.md](03_inputs.md).
 
 | File | Called by | Does | Main options |
 |---|---|---|---|
@@ -298,9 +298,9 @@ doesn't need them, except the conda lock that the Docker image is built from.
 | File | Content |
 |---|---|
 | `docs/ls3dvar/README.md` | Index of these pages, overview, terms |
-| `docs/ls3dvar/01_quickstart.md` | Run the Florida case from scratch |
-| `docs/ls3dvar/02_inputs.md` | Inputs, data folder, staging steps |
-| `docs/ls3dvar/03_cycling.md` | What a cycle runs, outputs, resume, settings |
-| `docs/ls3dvar/04_repo_reference.md` | This page |
+| `docs/ls3dvar/02_quickstart.md` | Run the Florida case from scratch |
+| `docs/ls3dvar/03_inputs.md` | Inputs, data folder, staging steps |
+| `docs/ls3dvar/04_cycling.md` | What a cycle runs, outputs, resume, settings |
+| `docs/ls3dvar/05_repo_reference.md` | This page |
 | `docs/subdomain.md` | HRRRCast on cropped domains (from HRRRCast-live) |
 | `wxldas/docs/` | The `ls3dvar` package: modules, classes, functions, call graphs |
