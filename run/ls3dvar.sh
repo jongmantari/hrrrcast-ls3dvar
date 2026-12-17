@@ -183,13 +183,29 @@ do_obsdb() {
   $OBSDB_CMD "$cfg" --output-root "$DATA/obsdb/$DOMAIN"
 }
 
+nhours() { echo $(( ( $(date -u -d "${2/T/ }:00" +%s) - $(date -u -d "${1/T/ }:00" +%s) ) / 3600 + 1 )); }
+step() {   # step "1/5 reference" "what" "why / where"
+  echo; echo "################ [$1] $2"; [[ -z ${3:-} ]] || echo "################   $3"
+}
+
 do_cycle() {
   # inputs: reference from START-1h (first background = F01 of START-1h) to END+max lead (verification)
   local lmax; lmax=$(echo "$LEADS" | tr -d '[] ' | tr ',' '\n' | sort -n | tail -1)
   local s0; s0=$(shift_h "$1" -1); local e1; e1=$(shift_h "$2" "${VERIFY_LEAD:-$lmax}")
   [[ $VERIFY == true ]] || e1=$2
   if [[ -z ${SKIP_PREP:-} ]]; then
-    do_stage "$s0" "$e1"; do_mrms "$1" "$e1"; do_asos "$1" "$e1"; do_obsdb "$1" "$e1"
+    step "1/5 reference" "HRRR analyses and GFS forcing, $s0 .. $e1 ($(nhours "$s0" "$e1") hours), cropped to $DOMAIN" \
+         "first background ($s0), each cycle's forcing, and the HRRR analysis forecasts are scored against -> $RUN_BASE/reference"
+    do_stage "$s0" "$e1"
+    step "2/5 radar" "MRMS reflectivity, $1 .. $e1, on the $DOMAIN grid" "REFC pseudo-observations and verification -> $DATA/mrms/$DOMAIN"
+    do_mrms "$1" "$e1"
+    step "3/5 stations" "ASOS reports from IEM (${ASOS_NETWORKS:-}), $1 .. $e1, converted to IODA" \
+         "$([[ -n ${ASOS_SKIP_SYNC:-} ]] && echo 'ASOS_SKIP_SYNC=1: using the existing mirror, ' )-> $DATA/ioda/asos/$DOMAIN"
+    do_asos "$1" "$e1"
+    step "4/5 obs database" "one observation file per cycle, $1 .. $e1 (time window, domain, duplicates)" "-> $DATA/obsdb/$DOMAIN"
+    do_obsdb "$1" "$e1"
+  else
+    step "1-4/5 inputs" "SKIP_PREP=1: using the inputs already staged under $DATA"
   fi
   # obs types = obsdb sub-folders that exist (asos always; tempest/grenade if their feed was mounted)
   export OBS_TYPES="[$(ls -d "$DATA/obsdb/$DOMAIN"/*/ 2>/dev/null | xargs -r -n1 basename | grep -vx mrms | paste -sd, -)]"
@@ -199,6 +215,8 @@ do_cycle() {
   render "$REPO/run/config/analysis.template.yaml" "$ANALYSIS_CONFIG"
   render "$REPO/run/config/experiment.template.yaml" "$cd/experiment_$EXP_NAME.yaml"
   local ctl=$CONTROL; [[ $CONTROL == pca ]] && ctl="pca (hybrid) nmodes=$NMODES L=$CORR_LENGTH sigma_b=$SIGMA_B sea_weight=$LATENT_SEA_WEIGHT eof_file=$EOF_FILE"
+  step "5/5 cycling" "LS-3DVar, $1 .. $2 ($(nhours "$1" "$2") cycles): background, analysis, forecasts ($LEADS h), verification" \
+       "python -m ls3dvar.cli.run_cycles -> $DATA/experiments/$DOMAIN/$EXP_NAME (log: run.log there)"
   echo "[cycle] $EXP_NAME  control=$ctl  obs=$OBS_TYPES  leads=$LEADS  holdout=$HOLDOUT  -> $DATA/experiments/$DOMAIN/$EXP_NAME"
   $CYCLE_CMD "$cd/experiment_$EXP_NAME.yaml"
 }

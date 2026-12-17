@@ -388,6 +388,8 @@ cli.run_cycles:main
 |   |   |   |-- cli.run_cycles:section
 |   |   |   |-- workflow.core:cycstr (above)
 |   |   |   `-- workflow.core:ymd_hh (above)
+|   |   |-- cli.run_cycles:collect_obs_diag
+|   |   |   `-- cli.run_cycles:nonempty
 |   |   |-- cli.run_cycles:log_print
 |   |   |-- cli.run_cycles:nonempty
 |   |   |-- cli.run_cycles:summary
@@ -440,6 +442,7 @@ cli.run_cycles:main
 |   `-- workflow.core:pid_alive (above)
 |-- cli.run_cycles:cmd_stop
 |   `-- workflow.core:pid_alive (above)
+|-- cli.run_cycles:collect_obs_diag (above)
 `-- cli.run_cycles:summary (above)
 ```
 

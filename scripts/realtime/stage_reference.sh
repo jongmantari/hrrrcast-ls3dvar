@@ -46,6 +46,7 @@ echo "# cycle  hrrr_npz  gfs_npz  f01_nc   (staged $(date -u +%Y-%m-%dT%H:%MZ))"
 
 t=$(date -u -d "${START/T/ }:00" +%s)
 t_end=$(date -u -d "${END/T/ }:00" +%s)
+n_hours=$(( (t_end - t) / 3600 + 1 )); k=0
 
 while (( t <= t_end )); do
     ymd=$(date -u -d "@$t" +%Y%m%d)
@@ -57,19 +58,20 @@ while (( t <= t_end )); do
     gfs="$src/gfs_${ymd}_${hh}.npz"
     f01="$src/hrrrcast_m00_f01.nc"
 
+    k=$(( k + 1 ))
     echo
-    echo "=== $cyc ==="
+    echo "--- reference hour $k/$n_hours  $cyc"
     if [[ ! -f "$hrrr" || ! -f "$gfs" ]]; then
         if [[ "$NO_RUN" == "--no-run" ]]; then
             echo "  MISSING $hrrr (skip, --no-run)"
             t=$(( t + 3600 )); continue
         fi
-        echo "  running run_cycle.sh $iso (lead 1)"
+        echo "  fetching the HRRR analysis and GFS forcing for $iso and cropping them to the domain (run_cycle.sh)"
         ( cd "$HRRRCAST_REPO" && ./run_cycle.sh "$iso" 1 1 1 "$HRRRCAST_REPO" "$RUN_BASE" ) \
             > "$REF_ROOT/run_cycle_${cyc}.log" 2>&1 \
             || { echo "  FAILED (see $REF_ROOT/run_cycle_${cyc}.log)"; t=$(( t + 3600 )); continue; }
     else
-        echo "  exists: $src"
+        echo "  already staged: $src"
     fi
 
     if [[ ! -f "$hrrr" ]]; then

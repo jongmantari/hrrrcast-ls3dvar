@@ -82,26 +82,30 @@ terminal, start it with `nohup ... > ~/ls3dvar-fl-big/case.log 2>&1 &` and follo
 **Time and disk.** Slide 16 measured 8.8 minutes to stage one hour of HRRR and GFS on the laptop. The
 case needs eight reference hours (11 UTC, the first background, to 18 UTC, the last 3-hour forecast),
 so staging takes about 70 minutes. The ASOS download covers four networks and reaches back to
-November (about 10 minutes per network and month the first time). Then each cycle takes about 7 to 10
-minutes (analysis, two 3-hour forecasts, verification). In all, about 2 to 3 hours the first time;
-a rerun with `SKIP_PREP=1` skips the staging. Disk: about 25 GB is a safe estimate (the panhandle case
+November: about 50 minutes on 17 Dec 2026 (FL 14, AL 9, GA 19, MS 10 minutes). A few `FAIL ... 429`
+lines are normal: the IEM server limits request rates, and the station-month is fetched on the next
+sync. The mirror is shared by all domains, so if another case already synced these months into the same
+data folder, add `ASOS_SKIP_SYNC=1` to skip the download. Then each cycle takes about 7 to 10 minutes
+(analysis, two 3-hour forecasts, verification). In all, about 2 to 3 hours the first time; a rerun with
+`SKIP_PREP=1` skips the staging. Disk: about 25 GB is a safe estimate (the panhandle case
 used about 12 GB, and this grid is 2.2 times larger).
 
 ## 4. Follow the run
 
-The steps are the same as for any case ([04_cycling.md](04_cycling.md)); what is particular to this
-domain:
+The run announces each of its five stages with a `################ [k/5 name]` line saying what it
+does, for which hours and where the files go; the steps are the same as for any case
+([04_cycling.md](04_cycling.md)). What is particular to this domain:
 
-| Step | Look for | Where |
+| Stage | Look for | Where |
 |---|---|---|
 | Settings | `[case] fl_big1100km_20261124  domain=fl_big1100km  2026-11-24T12 .. 2026-11-24T15  control=blocks` | console |
-| Reference staging (11 to 18 UTC) | `model_input=(1, 387, 367, 140)` for each hour. Another size means the domain file differs | console; `runs/fl_big1100km/reference/hrrr_ana/` |
-| MRMS | `target grid (387, 367) ... lat 24.86..36.26  lon -92.25..-79.48` | console; `mrms/fl_big1100km/` |
-| ASOS | `[asos] IEM sync: --months N (back to 2026-11)`, then `Month range: 2026/11 - ...` for FL, AL, GA and MS | console; `wxbox/datasets/iem-asos/`, `ioda/asos/fl_big1100km/` |
-| Obs database | one folder per cycle | `obsdb/fl_big1100km/asos/<cycle>/` |
-| Each cycle | `[bg] cold start` (12 UTC) or `[bg] cycled` (13 to 15 UTC), then analysis, forecasts, verification | `experiments/fl_big1100km/fl_big1100km_20261124_blocks/run.log` |
+| `[1/5 reference]` | `--- reference hour 1/8  20261124T11Z` to `8/8  20261124T18Z`, each ending in `model_input=(1, 387, 367, 140)`. These eight hours are inputs, not cycles: 11 UTC is the first background, 12 to 15 UTC the cycles' forcing and scoring, 16 to 18 UTC the scoring of the forecasts. Another size means the domain file differs | console; `runs/fl_big1100km/reference/hrrr_ana/` |
+| `[2/5 radar]` | `target grid (387, 367) ... lat 24.86..36.26  lon -92.25..-79.48` | console; `mrms/fl_big1100km/` |
+| `[3/5 stations]` | `[asos] IEM sync: --months N (back to 2026-11)`, then `Month range: 2026/11 - ...` for FL, AL, GA and MS (skipped with `ASOS_SKIP_SYNC=1`); then one IODA file per hour | console; `wxbox/datasets/iem-asos/`, `ioda/asos/fl_big1100km/` |
+| `[4/5 obs database]` | one block per hour, `asos ... stations=N` | console; `obsdb/fl_big1100km/asos/<cycle>/` |
+| `[5/5 cycling]` | `cycle 1/4  20261124T12Z` to `cycle 4/4  20261124T15Z`, each with `[1/4 background]` (cold start at 12 UTC, cycled after), `[2/4 analysis]`, `[3/4 forecasts]`, `[4/4 verification]` | console; `experiments/fl_big1100km/fl_big1100km_20261124_blocks/run.log` |
 | Analysis | about 200 stations assimilated and 45 to 50 held out per variable; about 34,000 REFC superobs; 30 to 35 iterations | `<cycle>/analysis.log` |
-| Results | two summary tables at the end (all stations, held-out stations) | end of `run.log` |
+| Results | the observation table (O-B and O-A by QC status), then the two verification tables (all stations, held-out stations) | end of `run.log` |
 
 All paths are inside the data folder. To print the summary tables again:
 
@@ -113,7 +117,27 @@ DATA_DIR=~/ls3dvar-fl-big ./run.sh python -m ls3dvar.cli.run_cycles results \
 (In your own environment: `python -m ls3dvar.cli.run_cycles results
 ~/ls3dvar-fl-big/runs/fl_big1100km/config/experiment_fl_big1100km_20261124_blocks.yaml`.)
 
-## 5. Compare with the slides
+## 5. Observation diagnostics: O-B and O-A with QC and hold-out
+
+Every analysis writes `<cycle>/obs_diag_<cycle>.csv` (and `.nc`): one row per station report that
+reached the analysis, assimilated or not. At the end of the run (and again with `run_cycles results`)
+they are combined in the experiment folder:
+
+| File | Contents |
+|---|---|
+| `obs_diag_all.csv` | every report of every cycle: `cycle`, `status`, station, variable, position, `ObsValue`, `ObsError`, `EffectiveError`, `hofx0` = $`H(\mathbf x_b)`$, `hofx1` = $`H(\mathbf x_a)`$, `ombg` (O-B), `oman` (O-A), `EffectiveQC`, `qcReason` |
+| `obs_diag_summary.csv` | per cycle, variable and status: `n`, mean and rms of O-B and of O-A |
+
+`status` spells out `EffectiveQC`: `assimilated` (0), `held_out` (1: never assimilated, kept for
+scoring), `rejected_blacklist` (2), `rejected_network` (3), `rejected_buddy` (4) and
+`rejected_innovation` (5: the background check); `qcReason` gives the detail of a rejection. Held-out
+and rejected reports have O-B and O-A too, computed with the same operators as the assimilated ones, so
+the held-out rows are the independent check of the analysis: their O-A should be smaller than their
+O-B, but by less than for the assimilated rows. The same table over all cycles is printed at the end of
+`run.log`. For an experiment run before this was added: `run_cycles results <experiment folder>`
+writes both files.
+
+## 6. Compare with the slides
 
 The slides' numbers and where the rerun shows the same quantity. Fill in the last column. The code has
 changed since the slides (QC, observation handling, ASOS download, defaults), so expect close numbers,
@@ -121,9 +145,9 @@ not identical ones; note any difference larger than a few percent.
 
 | Slide | Quantity | Slides | Where in the rerun | Rerun |
 |---|---|---|---|---|
-| 4 | Stations at 13 UTC: assimilated / held out | 209 / 50 | `13Z/analysis.log`, station hold-out line | |
+| 4 | Stations at 13 UTC: assimilated / held out | 209 / 50 | `obs_diag_summary.csv`, cycle 20261124T13Z, `assimilated` and `held_out` rows | |
 | 4 | REFC superobs per cycle (6-km boxes) | 34,048 | `analysis.log` | |
-| 5 | Held-out RMS, background → analysis, T2M (K) | 1.53 → 1.33 | held-out table, lead 0, `obs bg` → `obs an` | |
+| 5 | Held-out RMS, background → analysis, T2M (K) | 1.53 → 1.33 | held-out table, lead 0, `obs bg` → `obs an`; or `obs_diag_summary.csv`, `held_out` rows, `omb_rms` → `oma_rms` | |
 | 5 | Same, station pressure (Pa) | 62.8 → 58.7 | held-out table, lead 0 | |
 | 5 | Same, U10 (m/s) | 1.46 → 1.26 | held-out table, lead 0 | |
 | 13 | Held-out improvement, dew point, 1 to 3 h | +9 to +11% | held-out table, `impr%`, leads 1 to 3 | |
@@ -138,7 +162,7 @@ not identical ones; note any difference larger than a few percent.
 | 16 | 3-h forecast, from analysis and from background | 3.0 min each | `run.log` step times | |
 | 16 | Verification per cycle | 0.7 min | `run.log` step times | |
 
-## 6. Figures
+## 7. Figures
 
 The slides' maps (stations, increments, T2M, dew point, wind, 850 hPa, reflectivity) and the FSS
 scores came from a separate script, `make_slide_figs.py`, that was kept in the old data folder and is

@@ -28,7 +28,7 @@ python -m ls3dvar.cli.run_cycles import-old OLD_EXPERIMENT_DIR           # repea
 | `status` | `cmd_status` | Running or not, current cycle and step (`progress.json`), newest files |
 | `tail` | | Follows `run.log` |
 | `stop` | `cmd_stop` | Stops this experiment's driver and its step processes |
-| `results` | `summary` | The two summary tables (also for any experiment folder) |
+| `results` | `collect_obs_diag`, `summary` | `obs_diag_all.csv` and `obs_diag_summary.csv`, then the summary tables (also for any experiment folder) |
 | `prep`, `post`, `pipeline`, `push` | `cmd_run` with a mode | Optional stages, see [workflow.md](workflow.md#stagespy). The container doesn't use them |
 | `init`, `import-old` | `cmd_init`, `cmd_import_old` | Migration from the bash cyclers' configs and experiments |
 
@@ -57,7 +57,7 @@ python -m ls3dvar.cli.run_cycles import-old OLD_EXPERIMENT_DIR           # repea
 | `.analysis(t, d, cfg_path)` | Runs `run_analysis --config ... [--truth-npz] --analysis-out analysis.npz` with `runtime.analysis_timeout`, echoing the main log lines |
 | `.forecasts(t, d, states)` | Runs `make_forecast_background` from `an` and from `bg` for the leads (F01 from `an` always, because the next cycle needs it) |
 | `.verify(t, d, states0, cfg_path)` | Runs `verify_state` at lead 0 and every forecast lead, against the obsdb of the valid time and the reference there, with the analysis's wind rotation and `--qc`; again with `--subset heldout` when there is a hold-out. Appends to the two CSVs (no retry, so rows are never written twice) |
-| `.run()` | Records the settings (`experiment.yaml`, `base_config.yaml`, `experiment_resolved.json`, `code_version.txt`), then for each hour: reference present?, background, blend, config, analysis, forecasts, verification, `.verified`; then `summary` |
+| `.run()` | Records the settings (`experiment.yaml`, `base_config.yaml`, `experiment_resolved.json`, `code_version.txt`), then for each hour (`cycle k/N`): reference present?, background, blend, config, analysis, forecasts, verification, `.verified`; then `collect_obs_diag` and `summary` |
 
 ### Helpers
 
@@ -72,6 +72,8 @@ python -m ls3dvar.cli.run_cycles import-old OLD_EXPERIMENT_DIR           # repea
 | `compatibility(x)` | Reasons the existing experiment folder can't be resumed: code version or settings changed |
 | `nonempty(p)` | Exists and size > 0 |
 | `section(text, start_pat)` | Text from the first line matching a pattern (for echoing a verification table) |
+| `collect_obs_diag(exp)` | Combines every `<cycle>/obs_diag_<cycle>.csv` into `obs_diag_all.csv` (with `cycle` and a `status` column from `QC_STATUS`) and writes `obs_diag_summary.csv` (n, mean and rms of O-B and O-A per cycle, variable and status); prints the summary over all cycles |
+| `QC_STATUS` | `EffectiveQC` code to status name (0 assimilated, 1 held_out, 2 to 5 rejected_blacklist, _network, _buddy, _innovation) |
 | `summary(x)` | Mean over cycles of the per-cycle rms, per variable and lead, for `bg` and `an`, against stations and against the reference; the same for held-out stations |
 | `dict_enabled(x)` | The experiment with `push.enabled` on (for an explicit `push`) |
 | `old_settings(script)`, `old_log_header(log)` | Read the settings of an old `run_experiment.sh` and its log header (for `import-old`) |

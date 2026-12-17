@@ -148,6 +148,8 @@ ls3dvar-fl/experiments/fl_panhandle/fl_panhandle_20261124_blocks/
   run.log                      the console output
   verification.csv             every station and every reference score, one row per state/variable/lead/cycle
   verification_heldout.csv     the same, held-out stations only
+  obs_diag_all.csv             every observation of every cycle: O-B, O-A, QC status (assimilated,
+                               held_out, rejected_*); obs_diag_summary.csv has the counts and rms
   20261124T12Z/ ... 20261124T15Z/   one folder per cycle (files listed in 04_cycling.md)
 ```
 

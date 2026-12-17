@@ -90,8 +90,10 @@ For hour `H` (folder `<exp>/<cycle>/`):
 | Previous F01 missing (e.g. a single later cycle) | falls back to the cold start above and logs `(no ...: cold start instead of cycling)` |
 | `source: forecast_dir` | `<forecast_dir>/<H-L>/fcst_fLL.npz` from `run_forecasts.py` (not used by the container) |
 
-The log line says which one ran: `[bg] cold start: F01 from reference HRRR analysis 20261124T11Z` or
-`[bg] cycled: F01 from analysis 20261124T12Z`.
+Each cycle starts with `cycle k/N  <cycle>`, and each step with its number: `[1/4 background]`,
+`[2/4 analysis]`, `[3/4 forecasts]`, `[4/4 verification]`. The background line says which case ran:
+`[1/4 background] cold start: 1-h forecast from the reference HRRR analysis 20261124T11Z` or
+`[1/4 background] cycled: the 1-h forecast from the analysis of 20261124T12Z`.
 
 Optional **blend** (`background.blend.enabled`, off): nudges the large scales of the background toward
 GFS (`ls3dvar.cli.large_scale_blend`), keeping the raw background as `background_raw.npz`.
@@ -153,6 +155,9 @@ experiments/<domain>/<exp>/
   code_version.txt              code name, git commit, deterministic flag (compared on resume)
   verification.csv              one row per cycle, lead, state (an/bg) and variable
   verification_heldout.csv      the same, held-out stations only
+  obs_diag_all.csv              every observation of every cycle: O-B, O-A, QC code and reason, status
+                                (assimilated, held_out, rejected_*); written at the end and by `results`
+  obs_diag_summary.csv          n and mean / rms of O-B and O-A per cycle, variable and status
   20261124T12Z/
     background.npz              x_b (HRRRCast input format, valid at H)
     background.log

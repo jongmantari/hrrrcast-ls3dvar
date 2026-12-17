@@ -11,7 +11,7 @@ analysis, forecasts and verification for every hour in [start, end].
     python -m ls3dvar.cli.run_cycles status  exp.yaml     # current cycle / step, newest files
     python -m ls3dvar.cli.run_cycles tail    exp.yaml     # follow the log
     python -m ls3dvar.cli.run_cycles stop    exp.yaml     # stop this experiment (only this one)
-    python -m ls3dvar.cli.run_cycles results exp.yaml     # summary over cycles (all + held-out)
+    python -m ls3dvar.cli.run_cycles results exp.yaml     # summary over cycles (all + held-out), obs_diag_all.csv
 
     python -m ls3dvar.cli.run_cycles prep     exp.yaml    # stage inputs only (prep: section)
     python -m ls3dvar.cli.run_cycles post     exp.yaml    # diagnostic plots only (post: section)
@@ -317,7 +317,7 @@ class Cycler:
             log_print(f"  (no {prev_an_f01.relative_to(x.exp)}: cold start instead of cycling)")
             src = "reference_forecast"
         if src == "reference_forecast":
-            log_print(f"{time.strftime('%H:%M:%S')} [bg] cold start: F01 from reference HRRR analysis {cycstr(prev)}")
+            log_print(f"{time.strftime('%H:%M:%S')} [1/4 background] cold start: 1-h forecast from the reference HRRR analysis {cycstr(prev)} (make_forecast_background)")
             self.steps.progress(step="background")
             sec = self.steps.run("background", x.mod["forecast"],
                                  ["--hrrr-npz", ref / cycstr(prev) / f"hrrr_{ymd_hh(prev)}.npz",
@@ -325,7 +325,7 @@ class Cycler:
                                   "--lead", 1, "--out", bg], d / "background.log", retry=False)
             log_print(f"  background done in {fmt_seconds(sec)}")
         elif src == "cycled":
-            log_print(f"{time.strftime('%H:%M:%S')} [bg] cycled: F01 from {'analysis' if x.an['enabled'] else 'background'} {cycstr(prev)}")
+            log_print(f"{time.strftime('%H:%M:%S')} [1/4 background] cycled: the 1-h forecast from the {'analysis' if x.an['enabled'] else 'background'} of {cycstr(prev)}")
             shutil.copyfile(prev_an_f01, bg)
         else:
             L = x.bg_lead
@@ -333,7 +333,7 @@ class Cycler:
             f = Path(x.bg["forecast_dir"]) / cycstr(init) / f"fcst_f{L:02d}.npz"
             if not nonempty(f):
                 raise StepFailed(f"background from forecast_dir: missing {f} (run_forecasts.py)")
-            log_print(f"{time.strftime('%H:%M:%S')} [bg] F{L:02d} from forecast_dir, init {cycstr(init)}")
+            log_print(f"{time.strftime('%H:%M:%S')} [1/4 background] F{L:02d} from forecast_dir, init {cycstr(init)}")
             shutil.copyfile(f, bg)
         (d / "background_raw.npz").unlink(missing_ok=True)
         return bg
@@ -346,7 +346,7 @@ class Cycler:
         raw = d / "background_raw.npz"
         if not x.bg["blend"]["enabled"] or nonempty(raw):
             return raw if nonempty(raw) else None
-        log_print(f"{time.strftime('%H:%M:%S')} [bl] large-scale blend toward GFS")
+        log_print(f"{time.strftime('%H:%M:%S')} [1/4 background] large-scale blend toward GFS (large_scale_blend)")
         bg.replace(raw)
         try:
             self.steps.run("blend", x.mod["blend"],
@@ -386,7 +386,7 @@ class Cycler:
         an = d / "analysis.npz"
         if self.have(an):
             return an
-        log_print(f"{time.strftime('%H:%M:%S')} [an] LS-3DVar")
+        log_print(f"{time.strftime('%H:%M:%S')} [2/4 analysis] LS-3DVar (run_analysis): observations, QC, hold-out, minimization")
         args = ["--config", cfg_path, *str(x.an["extra_args"] or "").split()]
         if x.an["truth"]:
             args += ["--truth-npz", x.ref / cycstr(t) / f"hrrr_{ymd_hh(t)}.npz"]
@@ -422,7 +422,7 @@ class Cycler:
             last = d / f"fcst_{src}_f{leads[-1]:02d}.npz"
             if self.have(last):
                 continue
-            log_print(f"{time.strftime('%H:%M:%S')} [fc] F0{{{','.join(map(str, leads))}}} from {src}")
+            log_print(f"{time.strftime('%H:%M:%S')} [3/4 forecasts] F0{{{','.join(map(str, leads))}}} from the {'analysis' if src == 'an' else 'background'} (make_forecast_background)")
             sec = self.steps.run(f"forecast {src}", x.mod["forecast"],
                                  ["--hrrr-npz", states[src], "--gfs-npz", x.ref / cycstr(t) / f"gfs_{ymd_hh(t)}.npz",
                                   "--lead", *leads, "--out", d / f"fcst_{src}_f{{lead:02d}}.npz"],
@@ -447,6 +447,9 @@ class Cycler:
             vargs += ["--qc"]
         hoargs = ["--holdout-stations", x.holdout, "--subset", "heldout"] if x.holdout else []
         common = ["--obs-root", x.obs, "--obs-types", *x.obs_types]
+        log_print(f"{time.strftime('%H:%M:%S')} [4/4 verification] verify_state, leads 0 {' '.join(map(str, x.leads))}: "
+                  f"against the stations{' (QC on)' if x.vf['qc'] else ''} and the HRRR analysis"
+                  f"{', and the held-out stations alone' if x.holdout else ''}")
 
         def one(states, truth, lead, heldout):
             args = ["--state", *[f"{k}={v}" for k, v in states.items()], *vargs]
@@ -505,12 +508,14 @@ class Cycler:
                   f"   verification {'on' if x.vf['enabled'] else 'OFF'}")
 
         first = True
-        for t in hours(x.start, x.end):
+        all_cycles = list(hours(x.start, x.end))
+        for k, t in enumerate(all_cycles, 1):
             c = cycstr(t)
             d = x.exp / c
             d.mkdir(parents=True, exist_ok=True)
             self.steps.progress(cycle=c, step="start", state="running")
-            log_print(f"\n================================ {c} ================================")
+            log_print(f"\n======================== cycle {k}/{len(all_cycles)}  {c} ========================")
+            log_print("  steps: 1 background, 2 analysis, 3 forecasts, 4 verification")
             ref_hrrr = x.ref / c / f"hrrr_{ymd_hh(t)}.npz"
             ref_gfs = x.ref / c / f"gfs_{ymd_hh(t)}.npz"
             if not (ref_hrrr.exists() and ref_gfs.exists()):
@@ -534,8 +539,60 @@ class Cycler:
                 done_marker.write_text(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
             first = False
         self.steps.progress(step="done", state="done")
+        collect_obs_diag(x.exp)
         summary(x)
         return 0
+
+
+# ============================================================================ obs diagnostics
+QC_STATUS = {0: "assimilated", 1: "held_out", 2: "rejected_blacklist", 3: "rejected_network",
+             4: "rejected_buddy", 5: "rejected_innovation"}      # EffectiveQC codes of ls3dvar.obs.diag
+
+
+def collect_obs_diag(exp):
+    """
+    Combine the per-cycle observation diagnostics of an experiment: every <cycle>/obs_diag_<cycle>.csv into
+    <exp>/obs_diag_all.csv (one row per observation and cycle, with O-B, O-A, the QC code and reason, and a
+    status column), and their counts and mean / rms of O-B and O-A per cycle, variable and status into
+    <exp>/obs_diag_summary.csv. Prints the same summary over all cycles. Returns the combined table, or
+    None when no cycle has diagnostics yet.
+    """
+    import numpy as np
+    import pandas as pd
+    exp = Path(exp)
+    files = sorted(exp.glob("*T??Z/obs_diag_*.csv"))
+    frames = []
+    for f in files:
+        if not nonempty(f):
+            continue
+        df = pd.read_csv(f)
+        df.insert(0, "cycle", f.parent.name)
+        frames.append(df)
+    if not frames:
+        return None
+    df = pd.concat(frames, ignore_index=True)
+    df.insert(1, "status", df["EffectiveQC"].map(QC_STATUS).fillna("other"))
+    df.to_csv(exp / "obs_diag_all.csv", index=False)
+
+    def rms(s):
+        s = s.dropna()
+        return float(np.sqrt(np.mean(np.square(s)))) if len(s) else np.nan
+
+    def table(g):
+        return g.agg(n=("ombg", "size"), omb_mean=("ombg", "mean"), omb_rms=("ombg", rms),
+                     oma_mean=("oman", "mean"), oma_rms=("oman", rms)).reset_index()
+
+    table(df.groupby(["cycle", "variableName", "status"])).to_csv(exp / "obs_diag_summary.csv", index=False,
+                                                                   float_format="%.4f")
+    tot = table(df.groupby(["variableName", "status"]))
+    print("\n" + "=" * 90 + f"\nOBSERVATIONS, all {df['cycle'].nunique()} cycles: O-B and O-A by QC status "
+          "(O = observation, B = background, A = analysis)\n" + "=" * 90)
+    print(f"{'variable':<28}{'status':<22}{'n':>7}{'O-B mean':>10}{'O-B rms':>10}{'O-A mean':>10}{'O-A rms':>10}")
+    for r in tot.itertuples():
+        print(f"{r.variableName:<28}{r.status:<22}{r.n:>7d}{r.omb_mean:>10.3f}{r.omb_rms:>10.3f}"
+              f"{r.oma_mean:>10.3f}{r.oma_rms:>10.3f}")
+    print(f"files: {exp / 'obs_diag_all.csv'} ({len(df)} rows), {exp / 'obs_diag_summary.csv'}")
+    return df
 
 
 # ============================================================================ summary
@@ -1041,6 +1098,7 @@ def main(argv=None):
     if a.cmd == "import-old":
         return cmd_import_old(a)
     if a.cmd == "results" and Path(a.experiment).is_dir():       # any experiment folder, also old ones
+        collect_obs_diag(Path(a.experiment))
         summary(type("X", (), {"exp": Path(a.experiment)})())
         return 0
     x = Experiment(a.experiment)
@@ -1062,6 +1120,7 @@ def main(argv=None):
     if a.cmd == "stop":
         return cmd_stop(x)
     if a.cmd == "results":
+        collect_obs_diag(x.exp)
         summary(x)
         return 0
     return 1
