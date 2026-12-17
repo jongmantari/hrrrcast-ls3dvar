@@ -68,8 +68,13 @@ if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
   ((DIRTY_OK)) || die "uncommitted changes: commit them (the image is built from HEAD) or pass --allow-dirty"
   echo "   (--allow-dirty: these changes are NOT in the image)"
 fi
-tracked_big=$(git ls-files | grep -E '\.(keras|h5|npz|grib2|nc4?)$' | grep -v normalize-stats || true)
+# weights are mounted from the bundle's models/ (/models), never baked into the image or the source snapshot
+NOWEIGHTS=(-- . ':(exclude)net-diffusion/*.keras')
+tracked_big=$(git ls-files | grep -E '\.(keras|h5|npz|grib2|nc4?)$' | grep -v -e normalize-stats -e '^net-diffusion/.*\.keras$' || true)
 [[ -z $tracked_big ]] || echo "note: large files tracked in git go into the image: $tracked_big"
+if grep -q '^net-diffusion/.*\.keras$' < <(git ls-files); then
+  echo "weights net-diffusion/*.keras is tracked in git: left out of the image and the source snapshot"
+fi
 [[ -f $OLD/models/net-diffusion/model.keras ]] || die "no $OLD/models/net-diffusion/model.keras: unpack the current bundle
    (aws s3 cp $BUCKET/wxdas_df24c0f.tar . --profile $PROFILE && tar xf wxdas_df24c0f.tar) or pass --old-bundle"
 SEEDS=()
@@ -99,7 +104,7 @@ if ((BUILD)); then
   step "build $IMG from HEAD"
   CTX=$(mktemp -d)
   trap 'rm -rf "$CTX"' EXIT
-  git archive HEAD | tar -x -C "$CTX"
+  git archive HEAD "${NOWEIGHTS[@]}" | tar -x -C "$CTX"
   echo "ls3dvar $SHA $(git log -1 --format=%cI) $(git branch --show-current)" > "$CTX/CODE_VERSION"
   docker build -f "$CTX/docker/Dockerfile" -t "$IMG" -t hrrrcast-ls3dvar:latest "$CTX"
 else
@@ -109,6 +114,9 @@ fi
 
 # ---- 3. tests --------------------------------------------------------------------------------------
 step "tests in the image"
+if docker run --rm --entrypoint sh "$IMG" -c 'ls /opt/hrrrcast/net-diffusion/*.keras' >/dev/null 2>&1; then
+  die "the image contains net-diffusion/*.keras: weights must come from /models"
+fi
 v=$(docker run --rm --entrypoint cat "$IMG" /opt/hrrrcast/CODE_VERSION)
 echo "code      $v"; [[ $v == *" $SHA "* ]] || die "image code version '$v' is not $SHA"
 docker run --rm --entrypoint grep "$IMG" -q "case NAME" /opt/hrrrcast/run/ls3dvar.sh || die "runner without 'case'"
@@ -143,7 +151,7 @@ if [[ -f $OLD/README.md ]]; then
       "> ls3dvar-socal / ls3dvar-fl folders or SKIP_PREP=1 apply after that first staging." ""
     sed "s/$OLD_TAG/$SHA/g" "$OLD/README.md"; } > "$B/README.md"
 fi
-git archive --prefix=hrrrcast-ls3dvar/ HEAD | gzip > "$B/source/hrrrcast-ls3dvar_$SHA.tar.gz"
+git archive --prefix=hrrrcast-ls3dvar/ HEAD "${NOWEIGHTS[@]}" | gzip > "$B/source/hrrrcast-ls3dvar_$SHA.tar.gz"
 echo "docker save (a few minutes)"
 gz=gzip; command -v pigz >/dev/null && gz=pigz
 docker save "$IMG" hrrrcast-ls3dvar:latest | $gz > "$B/hrrrcast-ls3dvar_$SHA.tar.gz"
