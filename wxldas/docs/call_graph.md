@@ -653,7 +653,8 @@ cli.run_forecasts:main
 |   |-- workflow.core:Steps._kill
 |   |-- workflow.core:Steps.command
 |   |-- workflow.core:Steps.progress
-|   `-- workflow.core:fmt_seconds
+|   |-- workflow.core:fmt_seconds
+|   `-- workflow.core:last_error
 |-- workflow.core:code_version
 |   `-- workflow.core:git_commit
 |-- workflow.core:cycstr

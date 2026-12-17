@@ -56,7 +56,10 @@ runtime = AnalysisStateRuntimeTF(model, x_b, latent_b, state)                # a
 
 `hrrr_npz` is the **background** (not an HRRR analysis): `run_cycles` points it at `background.npz`. Two
 checks follow (`ANALYSIS-STATE RUNTIME CHECKS` in the log): `anchor_error` must be 0 and
-`gradient_norm` above 0, otherwise the run stops with exit code 2.
+`gradient_norm` above 0, otherwise the run stops with exit code 2. The gradient check is skipped for
+`control_vector: blocks`, whose solve never differentiates the decoder; for `pca` and `latent` it runs,
+and when the GPU runs out of memory doing it (large domains) the run stops with exit code 3 and says
+so.
 
 ## 2. Observations, operators, QC (lines 365 to 505)
 

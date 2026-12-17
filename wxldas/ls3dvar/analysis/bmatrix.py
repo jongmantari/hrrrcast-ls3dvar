@@ -315,10 +315,13 @@ class HybridControlRuntime:
     def forecast_only(self, v, state):
         """
         Analysis state: decoded latent part (weighted) plus the block increments. Also available as
-        analysis_state.
+        analysis_state. Without a latent part (blocks only) the latent stays at z_b, whose anchored decode
+        is x_b (checked by run_analysis), so x_b is used directly and the decoder is not run.
         """
-        x = self.base.analysis_state(self.to_latent(v), state)
-        if self.n_z:
+        if not self.n_z:
+            x = tf.convert_to_tensor(self.base.x_b, tf.float32)
+        else:
+            x = self.base.analysis_state(self.to_latent(v), state)
             x = _weighted(x, self.x_b, self.latent_weight)
         return x + self.block_increment(v) if self.blocks else x
 

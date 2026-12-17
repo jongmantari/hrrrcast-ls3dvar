@@ -82,7 +82,7 @@ The latent B (hybrid) and the state blocks. Equations in the module docstring.
 | `._parts(v)` | Splits `v` into `v_z` and the block fields |
 | `.to_latent(v)` | $`\mathbf z_b + \sigma_b B_z^{1/2} \mathbf v_z`$ ($`\mathbf z_b`$ when there is no latent part) |
 | `.block_increment(v)` | $`\sum_m \sigma_m M_m \odot (G_{L_m} \mathbf v_m)\, \mathbf e_m`$, normalized units |
-| `.forecast_only(v, state)` (= `analysis_state`) | Decoded latent part (weighted), plus the block increment |
+| `.forecast_only(v, state)` (= `analysis_state`) | Decoded latent part (weighted), plus the block increment. Without a latent part (blocks only) it is $`\mathbf x_b`$ plus the block increment: the latent stays at $`\mathbf z_b`$, whose anchored decode is $`\mathbf x_b`$, so the decoder is not run |
 
 ## solver.py
 

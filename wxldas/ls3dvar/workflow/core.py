@@ -312,9 +312,30 @@ class Steps:
             else:
                 self.echo(f"  {time.strftime('%H:%M:%S')} FAILED (try {attempt}/{tries}): {name} exit {rc}"
                           f" after {ran} -> {log}")
+                err = last_error(log)
+                if err:
+                    self.echo(f"  {time.strftime('%H:%M:%S')}   error: {err}")
             if attempt < tries:
+                if not append:                     # keep this try's log: the next try starts a new one
+                    log = Path(log)
+                    kept = log.with_name(f"{log.stem}.try{attempt}{log.suffix}")
+                    log.replace(kept)
+                    self.echo(f"  {time.strftime('%H:%M:%S')}   log of this try kept as {kept}")
                 time.sleep(self.retry_wait)
         raise StepFailed(f"{name} failed after {tries} tries: see {log}")
+
+
+def last_error(log, width=300):
+    """The last line of a failed step's log that names the error (the end of a Python traceback, or a
+    line with Error / FAIL / Killed), or else its last non-empty line; '' if the log is missing."""
+    try:
+        lines = [l.rstrip() for l in Path(log).read_text(errors="replace").splitlines() if l.strip()]
+    except OSError:
+        return ""
+    for l in reversed(lines):
+        if re.match(r"^\w+(\.\w+)*(Error|Exception|Exit)\b", l.strip()) or re.search(r"\bFAIL|Killed|Error:", l):
+            return l.strip()[:width]
+    return lines[-1].strip()[:width] if lines else ""
 
 
 def fmt_seconds(s):

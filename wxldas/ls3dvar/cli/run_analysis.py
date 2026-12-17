@@ -366,9 +366,19 @@ def main():
     banner("ANALYSIS-STATE RUNTIME CHECKS")
     print(f"x_b {x_b.shape}   latent {tuple(latent_b.shape)}")
     anchor = runtime.anchor_error(latent_b, state)
-    gnorm = runtime.gradient_norm(latent_b, state)
     print(f"anchor   max|x(z_b) - x_b|  = {anchor:.3e}   (must be 0)")
-    print(f"gradient |d<w,x(z)>/dz|     = {gnorm}        (must be > 0)")
+    if args.control == "blocks":
+        gnorm = "skipped"                  # blocks only: the decoder is not differentiated in the solve
+        print("gradient |d<w,x(z)>/dz|     = skipped (control blocks: the solve does not use the decoder)")
+    else:
+        try:
+            gnorm = runtime.gradient_norm(latent_b, state)
+        except tf.errors.ResourceExhaustedError:
+            print(f"FAIL: out of GPU memory differentiating the decoder on the {x_b.shape[1]} x {x_b.shape[2]} "
+                  f"grid (control {args.control} needs it in every solver step). Use control blocks, a smaller "
+                  "domain, or a GPU with more memory.")
+            return 3
+        print(f"gradient |d<w,x(z)>/dz|     = {gnorm}        (must be > 0)")
     if anchor > 1e-5 or not gnorm:
         print("FAIL: runtime checks")
         return 2
@@ -907,7 +917,11 @@ def main():
                           holdout=args.holdout_stations or args.fold or args.holdout)
             f_obs, f_refc = sb_dir / f"obs_diag_{cyc}.nc", sb_dir / f"refc_diag_{cyc}.nc"
             ddf = diag.write(f_obs, x_b, x_a, held_flag, attrs=dattrs)
-            f_like = write_like_input(ddf, sb_dir, attrs=dattrs)       # input file layout + hofx/ombg/oman/QC
+            try:                                                       # input file layout + hofx/ombg/oman/QC
+                f_like = write_like_input(ddf, sb_dir, attrs=dattrs)
+            except Exception as exc:                                   # diagnostics must not stop the analysis
+                print(f"  WARNING: obs diagnostics in the input layout not written: {type(exc).__name__}: {exc}")
+                f_like = []
             rsum = write_refc_diag(f_refc, pseudo, x_b, x_a, po_box, hrrr["lats"], hrrr["lons"],
                                    x_b.shape[1:3], attrs=dattrs)
             if args.analysis_out:

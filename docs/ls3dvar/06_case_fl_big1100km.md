@@ -52,6 +52,10 @@ VERIFY=true
 CONTROL=blocks
 ```
 
+**GPU memory.** Blocks control runs on the 16 GB laptop GPU. The hybrid (`CONTROL=pca`) differentiates
+the HRRRCast decoder on the full 392 x 368 padded grid in every solver step, which does not fit in 16 GB
+(it stops with `out of GPU memory differentiating the decoder`); it needs a larger GPU, untested so far.
+
 The same settings as the slides: blocks control (slide 3: "Results in this talk use the surface blocks
 only"), one station in five held out (slide 4: 209 assimilated, 50 held out at 13 UTC), forecasts of 1
 to 3 hours. Everything else comes from `run/config/analysis.template.yaml`, the same as for the

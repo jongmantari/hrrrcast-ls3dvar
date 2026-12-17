@@ -157,12 +157,20 @@ def test_hybrid_split_and_gradient():
 
 
 def test_blocks_only_unchanged():
-    """With bmat None the hybrid has only block controls and leaves the latent at z_b."""
+    """With bmat None the hybrid has only block controls, leaves the latent at z_b and uses x_b directly."""
     zb = _latent()
     hy = HybridControlRuntime(FakeRuntime(zb), None, zb, 0.0, _blocks(), (H, W), NCH)
     assert hy.n_z == 0 and hy.control_shape == (2 * H * W,)
     v = np.random.default_rng(5).normal(size=hy.control_shape).astype(np.float32)
     np.testing.assert_array_equal(hy.to_latent(v).numpy(), zb)
+    # the state is x_b plus the block increments (no decode), and gradients reach the block controls
+    x = hy.forecast_only(tf.constant(v), None)
+    np.testing.assert_allclose(x.numpy(), (hy.base.x_b + hy.block_increment(tf.constant(v))).numpy(), atol=1e-6)
+    vv = tf.Variable(v)
+    with tf.GradientTape() as tape:
+        s = tf.reduce_sum(hy.forecast_only(vv, None) ** 2)
+    g = tape.gradient(s, vv)
+    assert g is not None and float(tf.norm(g)) > 0
 
 
 def test_latent_sea_weight():
