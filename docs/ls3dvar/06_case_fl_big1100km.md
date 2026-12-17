@@ -3,7 +3,7 @@
 This is the case of the slides *LS-3DVar with HRRRCast: Florida case, 24 Nov 2026*: four hourly
 cycles, 12 to 15 UTC, on a 387 × 367 HRRR subdomain (about 1,160 × 1,100 km), surface blocks only,
 one station in five held out for scoring. This page reruns it from an empty data folder and says what
-to check at each step, so the result can be compared with the slides.
+to check at each step.
 
 The slides called the domain `fl_big`. Its domain file was lost with the old data folder; the one
 here was rebuilt from the slides (section 1) and reproduces the same grid.
@@ -155,45 +155,10 @@ O-B, but by less than for the assimilated rows. The same table over all cycles i
 `run.log`. For an experiment run before this was added: `run_cycles results <experiment folder>`
 writes both files.
 
-## 6. Compare with the slides
-
-The slides' numbers and where the rerun shows the same quantity. Fill in the last column. The code has
-changed since the slides (QC, observation handling, ASOS download, defaults), so expect close numbers,
-not identical ones; note any difference larger than a few percent.
-
-| Slide | Quantity | Slides | Where in the rerun | Rerun |
-|---|---|---|---|---|
-| 4 | Stations at 13 UTC: assimilated / held out | 209 / 50 | `obs_diag_summary.csv`, cycle 20261124T13Z, `assimilated` and `held_out` rows | T2M 204 / 48 (50 stations never assimilated) |
-| 4 | REFC superobs per cycle (6-km boxes) | 34,048 | `analysis.log` | |
-| 5 | Held-out RMS, background → analysis, T2M (K) | 1.53 → 1.33 | held-out table, lead 0, `obs bg` → `obs an`; or `obs_diag_summary.csv`, `held_out` rows, `omb_rms` → `oma_rms` | 1.48 → 1.28 (a) |
-| 5 | Same, station pressure (Pa) | 62.8 → 58.7 | held-out table, lead 0 | 62.5 → 57.9 (a) |
-| 5 | Same, U10 (m/s) | 1.46 → 1.26 | held-out table, lead 0 | 1.44 → 1.24 (a) |
-| 13 | Held-out improvement, dew point, 1 to 3 h | +9 to +11% | held-out table, `impr%`, leads 1 to 3 | |
-| 13 | Held-out improvement, T2M, analysis → 3 h | +13% → +2% | held-out table, `impr%`, leads 0 and 3 | |
-| 13 | Held-out improvement, U10, analysis → 3 h | +14% → +5% | held-out table | |
-| 13 | Held-out improvement, pressure, analysis → 3 h | +7% → +4% | held-out table | |
-| 14 | Against the HRRR analysis, dew point, 0 to 3 h | +4% | all-stations table, `ref` `impr%` | |
-| 14 | Against the HRRR analysis, T2M, analysis → 3 h | +7% → 0 | all-stations table, `ref` `impr%` | |
-| 14 | Against the HRRR analysis, pressure at 3 h; TMP850 | −2%; −1% | all-stations table, `ref` `impr%` | |
-| 15 | REFC FSS (27 km, ≥ 20 dBZ), DA vs no DA, analysis; 1 h | 0.94 vs 0.47; 0.28 vs 0.20 | not computed by the run (section 6) | |
-| 16 | Analysis time per cycle; iterations | 0.3 min; 32 to 35 | `analysis.log` | 2.2 min, of which the minimization takes about 4 s (b); 33 to 35 |
-| 16 | 3-h forecast, from analysis and from background | 3.0 min each | `run.log` step times | 2.9 min each |
-| 16 | Verification per cycle | 0.7 min | `run.log` step times | 0.6 min |
-
-Rerun: `fl_big1100km_20261124_blocks_diag`, 17 Dec 2026, on the laptop (Blackwell GPU),
-with blocks control and the code at patch 0022.
-
-(a) The mean of the four cycles' held-out O-B and O-A rms from each `analysis.log`. The slides may have
-pooled all stations before taking the rms, so small differences are expected.
-
-(b) The rest of the analysis time is loading the model and building the observation operators, which
-the slides' 0.3 minutes did not include. At 15 UTC the held-out station pressure got slightly worse
-(71.8 → 72.1 Pa) while the other variables improved by 7 to 16%.
-
-## 7. Figures
+## 6. Figures
 
 The slides' maps (stations, increments, T2M, dew point, wind, 850 hPa, reflectivity) and the FSS
 scores came from a separate script, `make_slide_figs.py`, that was kept in the old data folder and is
 lost. Everything it plotted is in the experiment folder: `background.npz`, `analysis.npz` and the
 forecasts of each cycle, the HRRR analyses under `runs/fl_big1100km/reference/`, the MRMS fields
-under `mrms/fl_big1100km/`, and the per-station O-B / O-A in `<cycle>/obs_diag_<cycle>.csv`.
+under `mrms/fl_big1100km/`, and the per-station O-B / O-A in `obs_diag_all.csv` and each cycle's `obsdiag_*.nc4` (section 5).
