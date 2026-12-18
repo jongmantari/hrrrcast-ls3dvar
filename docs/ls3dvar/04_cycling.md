@@ -113,10 +113,12 @@ What to look for in the log, in order:
 
 ```
 after QC: 176 ... station hold-out 0/5: 29 stations never assimilated        how many obs went in
+GPU        : 1 visible (/physical_device:GPU:0)                             no GPU: the step stops (exit 4)
 STRUCTURED B: nmodes=65 of C=256 (variance kept 99.4%) ...                    hybrid only
 HYBRID: latent block=68,510  state blocks=6 x 65,949                          size of the control vector (0 latent = blocks)
 ITER=001 J= ... Jb= ... Jt2m= ... Jpo_REFC= ...                               one line per iteration
 EARLY STOP: stall, best J improved 0.446% over the last 5 evaluations         normal stop
+Jb by control part: latent 61.2 (21%) | T2M 120.4 (41%) | ... | REFC 57.1 (19%)   who did the fitting (hybrid)
 t2m  assimilated: 1.0433 -> 0.9736 (+6.68%)   held-out: 1.1660 -> 1.1368      O-B -> O-A rms
 latent increment rms = ...   state increment rms = ...                        size of the correction
 vs TRUTH  rms(bg-truth) -> rms(an-truth) [all | near obs | far-land | far-sea]   against the HRRR analysis
@@ -280,4 +282,6 @@ Command-line flags override the yaml; `run_analysis --help` lists them. The solv
 | A step times out | `runtime.step_timeout` / `analysis_timeout` in the experiment template; the step is retried 3 times |
 | `FAILED (try k/3)` | the console line after it, `error: ...`, names the error; each failed try's log is kept as `<step>.tryk.log` (e.g. `analysis.try1.log`) |
 | `ResourceExhaustedError` / `out of GPU memory differentiating the decoder` | the domain is too large for the GPU with `CONTROL=pca` (or `latent`): the decoder gradient on 387 x 367 does not fit in 16 GB. The decoder already uses gradient checkpointing (on by default for `pca`). Use `CONTROL=blocks`, a smaller domain, or a larger GPU. The step exits with code 3 and is not retried |
+| `FAIL: ...: no GPU visible to TensorFlow` (exit 4, not retried); or a cycle suddenly 10 to 15 times slower | the container lost the GPU; on WSL after sleep or a restart `nvidia-smi` inside the container says `GPU access blocked by the operating system` | stop the run, `wsl --shutdown` in Windows PowerShell, restart Docker Desktop, check `docker run --rm --gpus all hrrrcast-ls3dvar:latest nvidia-smi -L`, rerun (finished steps are skipped). `LS3DVAR_ALLOW_CPU=1` runs on the CPU on purpose |
+| `this experiment is already running (pid N)` with no container running | a `driver.pid` left by an interrupted run (older code) | delete `<exp>/driver.pid`; driver.pid now holds the pid and the container's hostname, and only a live `run_cycles` in the same container counts |
 | Analysis iterations much slower than about 1 s each | GPU busy or throttling: check `nvidia-smi` during the run |

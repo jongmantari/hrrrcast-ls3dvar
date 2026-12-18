@@ -26,7 +26,7 @@ flowchart TB
   workflow["workflow/ (2 modules)"]
   analysis["analysis/ (4 modules)"]
   obs["obs/ (10 modules)"]
-  hrrrcast["hrrrcast/ (9 modules)"]
+  hrrrcast["hrrrcast/ (10 modules)"]
   paths["paths.py"]
   tests -->|2| analysis
   tests -->|1| obs
@@ -37,7 +37,7 @@ flowchart TB
   cli -->|3| workflow
   cli -->|4| analysis
   cli -->|15| obs
-  cli -->|6| hrrrcast
+  cli -->|8| hrrrcast
   cli -->|3| paths
   workflow -->|1| paths
   analysis -->|2| hrrrcast
@@ -240,6 +240,7 @@ flowchart LR
     ls3dvar_hrrrcast_decoder["decoder"]
     ls3dvar_hrrrcast_decoder_numpy["decoder_numpy"]
     ls3dvar_hrrrcast_encoder["encoder"]
+    ls3dvar_hrrrcast_gpu["gpu"]
     ls3dvar_hrrrcast_latent["latent"]
     ls3dvar_hrrrcast_processor["processor"]
     ls3dvar_hrrrcast_tail["tail"]
@@ -255,6 +256,7 @@ flowchart LR
 | `decoder` | HRRRCast decoder in TensorFlow, differentiable: the latent (processor output) to the refine output, used by analysis.state_map for x(z). | [guide](hrrrcast.md#decoderpy) · [API](api_reference.md#ls3dvarhrrrcastdecoder) |
 | `decoder_numpy` | HRRRCast decoder returning numpy arrays; used by the parity tests only. | [guide](hrrrcast.md#encoderpy-processorpy-decoder_numpypy-tests-only) · [API](api_reference.md#ls3dvarhrrrcastdecoder_numpy) |
 | `encoder` | HRRRCast encoder alone (input to encoder_2_maxpooling); used by the parity tests. | [guide](hrrrcast.md#encoderpy-processorpy-decoder_numpypy-tests-only) · [API](api_reference.md#ls3dvarhrrrcastencoder) |
+| `gpu` | GPU check for the steps that run HRRRCast (run_analysis, make_forecast_background). | [guide](hrrrcast.md) · [API](api_reference.md#ls3dvarhrrrcastgpu) |
 | `latent` | Run the HRRRCast encoder once and keep the latent and what the decoder needs. | [guide](hrrrcast.md#latentpy) · [API](api_reference.md#ls3dvarhrrrcastlatent) |
 | `processor` | The 14 HRRRCast processor blocks rebuilt layer by layer in TensorFlow; used by the parity tests. | [guide](hrrrcast.md#encoderpy-processorpy-decoder_numpypy-tests-only) · [API](api_reference.md#ls3dvarhrrrcastprocessor) |
 | `tail` | The last layers of HRRRCast: the output shortcut and the unpadding back to the model grid. | [guide](hrrrcast.md#tailpy) · [API](api_reference.md#ls3dvarhrrrcasttail) |
@@ -278,9 +280,9 @@ arrows go to other packages. The full list, module by module:
 | `tools.inventory` | (none) |
 | `tools.refc_compare` | `hrrrcast.channels` |
 | `cli.large_scale_blend` | `hrrrcast.channels`, `paths` |
-| `cli.make_forecast_background` | `hrrrcast.time_features`, `obs.operators`, `paths` |
+| `cli.make_forecast_background` | `hrrrcast.gpu`, `hrrrcast.time_features`, `obs.operators`, `paths` |
 | `cli.pool_station_reports` | (none) |
-| `cli.run_analysis` | `analysis.bmatrix`, `analysis.diagnostics`, `analysis.solver`, `analysis.state_map`, `hrrrcast.analysis_input`, `hrrrcast.channels`, `hrrrcast.latent`, `obs.diag`, `obs.grid`, `obs.holdout`, `obs.operators`, `obs.pipeline`, `obs.qc`, `obs.types`, `paths` |
+| `cli.run_analysis` | `analysis.bmatrix`, `analysis.diagnostics`, `analysis.solver`, `analysis.state_map`, `hrrrcast.analysis_input`, `hrrrcast.channels`, `hrrrcast.gpu`, `hrrrcast.latent`, `obs.diag`, `obs.grid`, `obs.holdout`, `obs.operators`, `obs.pipeline`, `obs.qc`, `obs.types`, `paths` |
 | `cli.run_cycles` | `workflow.core`, `workflow.stages` |
 | `cli.run_forecasts` | `workflow.core` |
 | `cli.verify_state` | `hrrrcast.channels`, `obs.grid`, `obs.holdout`, `obs.ioda`, `obs.operators`, `obs.qc`, `obs.time_window`, `obs.types` |
@@ -305,6 +307,7 @@ arrows go to other packages. The full list, module by module:
 | `hrrrcast.decoder` | (none) |
 | `hrrrcast.decoder_numpy` | (none) |
 | `hrrrcast.encoder` | (none) |
+| `hrrrcast.gpu` | (none) |
 | `hrrrcast.latent` | (none) |
 | `hrrrcast.processor` | (none) |
 | `hrrrcast.tail` | (none) |
@@ -340,6 +343,7 @@ cli.run_cycles:main
 |   |-- workflow.core:cycstr
 |   |-- workflow.core:git_dirty
 |   |-- workflow.core:pid_alive
+|   |   `-- workflow.core:pid_of
 |   |-- workflow.core:ymd_hh
 |   |-- workflow.stages:Stages.__init__
 |   |-- workflow.stages:Stages.check_lines
@@ -421,6 +425,8 @@ cli.run_cycles:main
 |   |-- cli.run_cycles:cmd_check (above)
 |   |-- cli.run_cycles:dict_enabled
 |   |-- workflow.core:pid_alive (above)
+|   |-- workflow.core:pid_of (above)
+|   |-- workflow.core:pid_text
 |   |-- workflow.stages:Stages.__init__ (above)
 |   |-- workflow.stages:Stages.run_post
 |   |   |-- workflow.stages:Stages._run
@@ -459,7 +465,8 @@ cli.run_cycles:main
 |-- cli.run_cycles:cmd_status
 |   `-- workflow.core:pid_alive (above)
 |-- cli.run_cycles:cmd_stop
-|   `-- workflow.core:pid_alive (above)
+|   |-- workflow.core:pid_alive (above)
+|   `-- workflow.core:pid_of (above)
 |-- cli.run_cycles:collect_obs_diag (above)
 `-- cli.run_cycles:summary (above)
 ```
@@ -477,7 +484,8 @@ cli.make_forecast_background:main
 |   `-- hrrrcast.time_features:make_date_encoding
 |       `-- hrrrcast.time_features:compute_time_features
 |-- cli.make_forecast_background:nc_field
-`-- cli.make_forecast_background:predicted_channels
+|-- cli.make_forecast_background:predicted_channels
+`-- hrrrcast.gpu:require_gpu
 ```
 
 ### ls3dvar.cli.run_analysis
@@ -522,6 +530,7 @@ cli.run_analysis:main
 |   `-- cli.run_analysis:block_spec
 |-- cli.run_analysis:banner
 |-- cli.run_analysis:gpu_peak_gb
+|-- cli.run_analysis:jb_breakdown
 |-- cli.run_analysis:load_mrms_refc
 |-- cli.run_analysis:obs_vectors
 |-- cli.run_analysis:pseudo_settings
@@ -544,6 +553,7 @@ cli.run_analysis:main
 |-- hrrrcast.channels:grid_rotation
 |-- hrrrcast.channels:resolve_name
 |-- hrrrcast.channels:unit_of
+|-- hrrrcast.gpu:require_gpu
 |-- hrrrcast.latent:extract_latent
 |-- obs.diag:ObsDiag.__init__
 |-- obs.diag:ObsDiag.add

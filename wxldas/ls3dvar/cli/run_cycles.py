@@ -48,6 +48,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -56,7 +57,7 @@ from pathlib import Path
 
 from ls3dvar.workflow.core import (MODULES, REPO_ROOT, StepFailed, Steps, code_version, cycstr,
                                    deep_merge, expand, fmt_seconds, git_dirty, hours, load_yaml,
-                                   parse_time, pid_alive, resolve_paths, save_yaml, ymd_hh)
+                                   parse_time, pid_alive, pid_of, pid_text, resolve_paths, save_yaml, ymd_hh)
 from ls3dvar.workflow import stages as ST
 
 # ============================================================================ schema
@@ -778,7 +779,7 @@ def cmd_run(x, a, mode="run"):
         print("\ncheck failed: fix the !! items above, or --force")
         return 1
     pidf = x.exp / "driver.pid"
-    if pidf.exists() and pid_alive(pidf.read_text().strip()) and int(pidf.read_text()) != os.getpid():
+    if pidf.exists() and pid_alive(pidf.read_text().strip()) and pid_of(pidf.read_text()) != os.getpid():
         print(f"already running (pid {pidf.read_text().strip()})")
         return 1
     x.exp.mkdir(parents=True, exist_ok=True)
@@ -787,11 +788,11 @@ def cmd_run(x, a, mode="run"):
         cmd = [sys.executable, "-m", "ls3dvar.cli.run_cycles", mode, str(x.path), "--force", "--attached-child"]
         with open(log, "a") as f:
             p = subprocess.Popen(cmd, cwd=REPO_ROOT, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
-        pidf.write_text(str(p.pid))
+        pidf.write_text(f"{p.pid} {socket.gethostname()}")
         print(f"started pid {p.pid}   log: {log}")
         print(f"follow: python -m ls3dvar.cli.run_cycles tail {x.path}")
         return 0
-    pidf.write_text(str(os.getpid()))
+    pidf.write_text(pid_text())
     if not getattr(a, "attached_child", False):        # foreground: console and run.log both
         logf = open(log, "a", buffering=1)
         logf.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')}  run_cycles {mode} {x.path} =====\n")
@@ -824,7 +825,7 @@ def cmd_run(x, a, mode="run"):
             cyc.steps.progress(state="failed", error=str(e))
         return 1
     finally:
-        if pidf.exists() and pidf.read_text().strip() == str(os.getpid()):
+        if pidf.exists() and pid_of(pidf.read_text()) == os.getpid():
             pidf.unlink()
 
 
@@ -868,7 +869,7 @@ def cmd_stop(x):
     if not pidf.exists() or not pid_alive(pidf.read_text().strip()):
         print("not running")
         return 0
-    pid = int(pidf.read_text())
+    pid = pid_of(pidf.read_text())
     os.kill(pid, signal.SIGTERM)                 # the driver kills its running step, then exits
     for _ in range(40):
         if not pid_alive(pid):

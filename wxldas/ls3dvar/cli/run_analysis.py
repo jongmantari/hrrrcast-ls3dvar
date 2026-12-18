@@ -72,6 +72,7 @@ grid points removed for all variables). The minimization never sees them;
 O-B -> O-A on the held-out set is the honest score for choosing sigma_b.
 """
 import argparse
+import os
 from pathlib import Path
 import sys
 
@@ -102,6 +103,7 @@ from ls3dvar.obs.qc import ObsQC  # noqa: E402
 from ls3dvar.obs.holdout import parse_spec, is_heldout  # noqa: E402
 from ls3dvar.obs.operators import make_lapse_operator, lapse_settings  # noqa: E402
 from ls3dvar.obs.operators import make_wind_operator, make_channel_operator  # noqa: E402
+from ls3dvar.hrrrcast.gpu import require_gpu  # noqa: E402
 from ls3dvar.obs.operators import make_bound_operator, make_superob_operator, superob_boxes  # noqa: E402
 from ls3dvar.hrrrcast.channels import (  # noqa: E402
     channel_names, resolve_name, ChannelStats, grid_rotation, unit_of,
@@ -162,6 +164,26 @@ def obs_vectors(obs_list, sigma):
     s = np.asarray(sigma, np.float32)
     s = tf.constant(np.full(len(obs_list), s, np.float32) if s.ndim == 0 else s)
     return y, s
+
+
+def jb_breakdown(cs, ctrl_a, ctrl_b, sigma):
+    """
+    Jb = 1/2 |(c_a - c_b) / sigma|^2 split by control part: {'latent': .., 'T2M': .., ...} for the hybrid
+    (HybridControlRuntime: the latent part, then one block per surface variable), {'latent': Jb} for pca
+    without blocks, {} otherwise. Shows how the solver shares the fit between the latent part and the blocks.
+    """
+    d = (np.ravel(np.asarray(ctrl_a)) - np.ravel(np.asarray(ctrl_b))) / float(sigma)
+    if hasattr(cs, "n_blk") and hasattr(cs, "blocks"):
+        out = {}
+        if cs.n_z:
+            out["latent"] = 0.5 * float(np.sum(np.square(d[:cs.n_z])))
+        for i, b in enumerate(cs.blocks):
+            a = cs.n_z + i * cs.n_blk
+            out[str(b["name"]).split("@")[0]] = 0.5 * float(np.sum(np.square(d[a:a + cs.n_blk])))
+        return out
+    if hasattr(cs, "bmat"):
+        return {"latent": 0.5 * float(np.sum(np.square(d)))}
+    return {}
 
 
 def gpu_peak_gb():
@@ -345,8 +367,8 @@ def main():
     ap.add_argument("--mrms-dir", default=None, help="mrms_stage.py output dir")
     ap.add_argument("--mrms-field", default=None, help="refc_t_mean (default) | refc_t (max)")
     args = ap.parse_args()
+    require_gpu("run_analysis")
 
-    import os
     import shutil
     cfg_path = args.config or os.environ.get("MANTARI_CONFIG", str(DEFAULT_CONFIG))
     with open(cfg_path) as f:
@@ -865,6 +887,11 @@ def main():
 
         latent_a = to_latent(ctrl_a)
         x_a = np.array(cs.forecast_only(ctrl_a, state).numpy(), copy=True)   # includes blocks
+        jb_parts = jb_breakdown(cs, ctrl_a, ctrl_b, ctrl_sigma)
+        if jb_parts:
+            tot_ = sum(jb_parts.values())
+            print("  Jb by control part: " + " | ".join(
+                f"{k} {v:.1f} ({100 * v / tot_:.0f}%)" if tot_ > 0 else f"{k} {v:.1f}" for k, v in jb_parts.items()))
         if inserts:
             x_pre = x_a.copy()
             for nm_, ch_ in inserts:

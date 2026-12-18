@@ -14,6 +14,10 @@ in order. Line numbers are approximate and refer to the current source.
 
 ## 0. Settings (lines 261 to 345)
 
+First `require_gpu` (`hrrrcast/gpu.py`) checks that TensorFlow sees a GPU and stops with exit 4 if not
+(`LS3DVAR_ALLOW_CPU=1` allows the CPU); `make_forecast_background` does the same. Without it a container
+that lost the GPU runs on the CPU 10 to 15 times slower with nothing in the log to say so.
+
 1. `argparse` defines every flag (`--help` lists them). The important ones and their yaml keys under
    `ls3dvar:`:
 
@@ -153,6 +157,13 @@ for outer in range(outer_loops):
   relinearized: TensorFlow differentiates the full nonlinear map at every evaluation).
 
 ## 6. Results and files (lines 800 to 960)
+
+After the solve the log splits $`J_b=\tfrac12|\mathbf v|^2`$ by control part (`jb_breakdown`): the
+latent part and each surface block, with their shares, e.g.
+`Jb by control part: latent 61.2 (21%) | T2M 120.4 (41%) | D2M 22.1 (8%) | ... | REFC 57.1 (19%)`. In the
+hybrid every observation term acts on both parts, and the solver puts the fit where it costs least in
+$`J_b`$; this line shows where that was. A small latent share means the blocks did the fitting and the
+hybrid behaves like blocks.
 
 1. `latent_a = cs.to_latent(ctrl_a)`; `x_a = cs.forecast_only(ctrl_a, state)` (latent part plus
    blocks); inserts applied.

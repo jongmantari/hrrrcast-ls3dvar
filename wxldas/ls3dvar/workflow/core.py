@@ -13,6 +13,7 @@ expansion, times and the code version.
 """
 import json
 import os
+import socket
 import re
 import shlex
 import signal
@@ -316,7 +317,7 @@ class Steps:
                 err = last_error(log)
                 if err:
                     self.echo(f"  {time.strftime('%H:%M:%S')}   error: {err}")
-                if rc == NO_RETRY_EXIT:            # the step says another try fails the same way
+                if rc in NO_RETRY_EXITS:            # the step says another try fails the same way
                     raise StepFailed(f"{name} failed (exit {rc}: not retried, the same inputs fail the same way):"
                                      f" see {log}")
             if attempt < tries:
@@ -331,6 +332,8 @@ class Steps:
 
 NO_RETRY_EXIT = 3
 """Exit code a step uses for a failure that another try would repeat (run_analysis: out of GPU memory)."""
+NO_RETRY_EXITS = (NO_RETRY_EXIT, 4)
+"""All such codes: 3 out of GPU memory, 4 no GPU visible (hrrrcast.gpu.require_gpu)."""
 
 
 def last_error(log, width=300):
@@ -352,10 +355,37 @@ def fmt_seconds(s):
     return f"{s // 60}m{s % 60:02d}s" if s >= 60 else f"{s}s"
 
 
-def pid_alive(pid):
-    """True when a process with this pid exists."""
+def pid_text():
+    """What run_cycles writes to driver.pid: '<pid> <hostname>' (each container has its own hostname)."""
+    return f"{os.getpid()} {socket.gethostname()}"
+
+
+def pid_of(text):
+    """The pid in a driver.pid text ('<pid>' or '<pid> <hostname>'), or None."""
     try:
-        os.kill(int(pid), 0)
-        return True
-    except (OSError, ValueError, TypeError):
+        return int(str(text).split()[0])
+    except (ValueError, IndexError):
+        return None
+
+
+def pid_alive(pid):
+    """
+    True when the run_cycles driver named by pid is alive: pid is an int or a driver.pid text
+    ('<pid> <hostname>'). A pid from another host or container (other hostname) or a process that is not
+    run_cycles counts as not alive, so a driver.pid left by a run that ended does not block the next run
+    (pids restart in every new container, and the same number can belong to anything).
+    """
+    parts = str(pid).split()
+    if len(parts) > 1 and parts[1] != socket.gethostname():
         return False
+    p = pid_of(pid)
+    if p is None:
+        return False
+    try:
+        os.kill(p, 0)
+    except OSError:
+        return False
+    try:
+        return b"run_cycles" in Path(f"/proc/{p}/cmdline").read_bytes()
+    except OSError:
+        return True                              # no /proc (not Linux): the pid exists

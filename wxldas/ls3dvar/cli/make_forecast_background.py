@@ -40,6 +40,7 @@ import numpy as np
 import pandas as pd
 import tensorflow as tf
 
+from ls3dvar.hrrrcast.gpu import require_gpu  # noqa: E402
 from ls3dvar.paths import add_hrrrcast_src  # noqa: E402
 
 add_hrrrcast_src()
@@ -171,6 +172,7 @@ def main():
     ap.add_argument("--ref-nc", default=None,
                     help="operational hrrrcast_mXX_fYY.nc for the same init/lead (check)")
     args = ap.parse_args()
+    require_gpu("make_forecast_background")
 
     leads = sorted(set(args.lead))
     if not all(1 <= L <= ROLLOUT_HOUR for L in leads):
