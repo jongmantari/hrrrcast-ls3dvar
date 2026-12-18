@@ -55,8 +55,8 @@ CONTROL=blocks
 **GPU memory.** Both controls run on the 16 GB laptop GPU. The hybrid (`CONTROL=pca`) differentiates
 the HRRRCast decoder on the full 392 x 368 padded grid in every solver step. Without gradient
 checkpointing that does not fit in 16 GB (the analysis stops with `out of GPU memory differentiating the
-decoder`); with it (`decoder_recompute`, on by default for `pca`) it fits, at about 2.3 s per iteration
-instead of about 0.1 s. Section 6 compares the two controls.
+decoder`); with it (`decoder_recompute`, on by default for `pca`) it fits, with a GPU memory peak of
+11.4 to 11.6 GB, at about 2.3 s per iteration instead of about 0.1 s. Section 6 compares the two controls.
 
 The same settings as the slides: blocks control (slide 3: "Results in this talk use the surface blocks
 only"), one station in five held out (slide 4: 209 assimilated, 50 held out at 13 UTC), forecasts of 1
@@ -171,6 +171,7 @@ EOFs, L = 1 latent cell, about 24 km, σ_b = 5) to the same six blocks. Measured
 |---|---|---|
 | Analysis per cycle | 2.2 min (solve about 4 s) | 3.7 min (solve about 80 s, 33 to 35 iterations) |
 | Cycle | about 9 min | about 10.5 min |
+| GPU memory peak (analysis) | | 11.4 to 11.6 GB of 16 GB |
 | Latent increment rms, cycles 1 to 4 | 0 | 0.11, 0.18, 0.33, 0.42 |
 | Held-out T2M O-A, cycles 1 to 4 (K) | 0.83, 1.11, 1.53, 1.64 | 0.82, 1.08, 1.45, 1.58 |
 | T2M O-F rms at 15 UTC, forecast leads 1, 2, 3 h (K) | 2.36, 2.66, 2.47 | 2.21, 2.52, 2.37 |
