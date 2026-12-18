@@ -20,7 +20,7 @@ programs, then the analysis, the observations and the HRRRCast model.
 
 ```mermaid
 flowchart TB
-  tests["tests/ (5 modules)"]
+  tests["tests/ (6 modules)"]
   tools["tools/ (6 modules)"]
   cli["cli/ (7 modules)"]
   workflow["workflow/ (2 modules)"]
@@ -28,6 +28,7 @@ flowchart TB
   obs["obs/ (10 modules)"]
   hrrrcast["hrrrcast/ (10 modules)"]
   paths["paths.py"]
+  tests -->|1| cli
   tests -->|2| analysis
   tests -->|1| obs
   tests -->|7| hrrrcast
@@ -59,17 +60,20 @@ flowchart TB
 ```mermaid
 flowchart LR
   subgraph tests_pkg["tests/"]
+    ls3dvar_tests_test_bias_correction["test_bias_correction"]
     ls3dvar_tests_test_bmatrix["test_bmatrix"]
     ls3dvar_tests_test_bound["test_bound"]
     ls3dvar_tests_test_decode_parity["test_decode_parity"]
     ls3dvar_tests_test_decoder_recompute["test_decoder_recompute"]
     ls3dvar_tests_test_encode_decode_roundtrip["test_encode_decode_roundtrip"]
   end
+  ext_cli[["cli/"]]
   ext_analysis[["analysis/"]]
   ext_obs[["obs/"]]
   ext_hrrrcast[["hrrrcast/"]]
   ext_paths[["paths.py"]]
   ls3dvar_tests_test_encode_decode_roundtrip --> ls3dvar_tests_test_decode_parity
+  ls3dvar_tests_test_bias_correction -.-> ext_cli
   ls3dvar_tests_test_bmatrix -.-> ext_analysis
   ls3dvar_tests_test_bound -.-> ext_analysis
   ls3dvar_tests_test_bound -.-> ext_obs
@@ -81,6 +85,7 @@ flowchart LR
 
 | Module | What it does | Docs |
 |---|---|---|
+| `test_bias_correction` | Background bias correction (run_analysis.correct_background_bias): the first cycle adds the full mean O-B over land only; the next cycle blends it with the previous es... | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_bias_correction) |
 | `test_bmatrix` | Unit tests for ls3dvar/analysis/bmatrix.py (no model weights, CPU is fine). | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_bmatrix) |
 | `test_bound` | Unit test for the bound constraint (obs/operators.make_bound_operator in the L-BFGS solver), no model weights: an observation pulls x below 0; with the penalty the ana... | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_bound) |
 | `test_decode_parity` | Encode -> process -> decode parity test (NO forecast tail). | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_decode_parity) |
@@ -271,6 +276,7 @@ arrows go to other packages. The full list, module by module:
 
 | Module | Imports (package modules) |
 |---|---|
+| `tests.test_bias_correction` | `cli.run_analysis` |
 | `tests.test_bmatrix` | `analysis.bmatrix` |
 | `tests.test_bound` | `analysis.solver`, `obs.operators` |
 | `tests.test_decode_parity` | `hrrrcast.decoder_numpy`, `hrrrcast.encoder`, `hrrrcast.processor`, `paths` |
@@ -533,6 +539,9 @@ cli.run_analysis:main
 |   `-- cli.run_analysis:block_spec
 |-- cli.run_analysis:banner
 |-- cli.run_analysis:chi_square
+|-- cli.run_analysis:correct_background_bias
+|   |-- hrrrcast.channels:resolve_name
+|   `-- hrrrcast.channels:unit_of
 |-- cli.run_analysis:gpu_peak_gb
 |-- cli.run_analysis:jb_breakdown
 |-- cli.run_analysis:load_mrms_refc
@@ -555,8 +564,8 @@ cli.run_analysis:main
 |   `-- hrrrcast.channels:stats_from_dataset (above)
 |-- hrrrcast.channels:channel_names
 |-- hrrrcast.channels:grid_rotation
-|-- hrrrcast.channels:resolve_name
-|-- hrrrcast.channels:unit_of
+|-- hrrrcast.channels:resolve_name (above)
+|-- hrrrcast.channels:unit_of (above)
 |-- hrrrcast.gpu:require_gpu
 |-- hrrrcast.latent:extract_latent
 |-- obs.diag:ObsDiag.__init__

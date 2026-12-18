@@ -166,6 +166,68 @@ def obs_vectors(obs_list, sigma):
     return y, s
 
 
+def correct_background_bias(x_b, train, bc, names, stats, hrrr, outdir):
+    """
+    Background bias correction (ls3dvar.bias_correction). For each configured group (default t2m -> T2M),
+    the mean departure of the assimilated observations, b_now = mean(y - H(x_b)), is blended with the
+    previous cycle's estimate, b = memory * b_prev + (1 - memory) * b_now (b_prev from <exp>/bias_state.json;
+    first cycle: b = b_now), limited to +-max_abs, and added to that channel of x_b over land (LAND_raw) or
+    everywhere (mask: none). The minimization then works on the random part of the error, and the
+    correction also reaches land far from stations, where the analysis increments do not.
+
+    3DVar assumes an unbiased background; a cycled HRRRCast background drifts cold through the morning
+    (fl_big1100km 2026-11-24: mean H(x_b) - y for T2M -0.1, -0.5, -1.2, -1.0 K over four cycles), which no
+    tuning of sigma removes. Returns the corrected x_b and {group: b}; prints one BIAS line per group and
+    writes the state file.
+    """
+    import json
+    state_path = Path(bc.get("state_file") or (Path(outdir).parent.parent / "bias_state.json"))
+    cycle = Path(outdir).parent.name
+    memory = float(bc.get("memory", 0.5))
+    max_abs = bc.get("max_abs", {}) or {}
+    groups = bc.get("variables") or {"t2m": "T2M"}
+    mask_kind = str(bc.get("mask", "land")).lower()
+    try:
+        hist = json.loads(state_path.read_text()) if state_path.exists() else {}
+    except (OSError, ValueError):
+        hist = {}
+    prev_cycles = sorted(c for c in hist if c < cycle)
+    prev = hist[prev_cycles[-1]] if prev_cycles else {}
+    if mask_kind == "land":
+        if "LAND_raw" not in hrrr.files:
+            raise SystemExit("bias_correction mask: land needs LAND_raw in the hrrr npz")
+        mask = (np.asarray(hrrr["LAND_raw"], np.float32) > 0.5).astype(np.float32)
+    else:
+        mask = np.ones(x_b.shape[1:3], np.float32)
+    x_b = np.array(x_b, copy=True)
+    xb_tf = tf.convert_to_tensor(x_b, tf.float32)
+    applied = {}
+    for key, chan in groups.items():
+        g = train.get(key)
+        if not g or not g["n"]:
+            print(f"  BIAS {key}: no assimilated observations, skipped")
+            continue
+        d = (g["y"] - g["op"](xb_tf, g["iy"], g["ix"])).numpy().astype(np.float64)
+        b_now = float(np.mean(d))
+        b = b_now if key not in prev else memory * float(prev[key]) + (1.0 - memory) * b_now
+        lim = float(max_abs.get(key, 3.0)) if isinstance(max_abs, dict) else float(max_abs)
+        b = float(np.clip(b, -lim, lim))
+        nm = resolve_name(names, chan)
+        sd = stats.get(nm)[1]
+        x_b[0, ..., names.index(nm)] += (b / sd) * mask
+        applied[key] = b
+        d_after = (g["y"] - g["op"](tf.convert_to_tensor(x_b, tf.float32), g["iy"], g["ix"])).numpy()
+        print(f"  BIAS {key}: mean O-B {b_now:+.3f} {unit_of(nm)} (n={g['n']})"
+              + (f", previous {float(prev[key]):+.3f}" if key in prev else ", no previous estimate")
+              + f" -> added {b:+.3f} to {nm} ({mask_kind}); mean O-B now {float(np.mean(d_after)):+.3f}")
+    hist[cycle] = applied
+    try:
+        state_path.write_text(json.dumps(hist, indent=1, sort_keys=True))
+    except OSError as e:
+        print(f"WARNING: bias state not written ({e})")
+    return x_b, applied
+
+
 def chi_square(history, groups):
     """
     Chi-square diagnostic of the minimum (Talagrand 1999; Desroziers and Ivanov 2001): with B and R both
@@ -653,6 +715,13 @@ def main():
         print(f"locations: {len(locs)}  held out: {len(held)}  (fraction {args.holdout}, seed {args.seed})")
     for k in data:
         print(f"  {k:4s} assimilated={train[k]['n']:5d}  held-out={test[k]['n'] if test else 0:5d}")
+
+    bc_cfg = (cfg.get("ls3dvar", {}) or {}).get("bias_correction") or {}
+    if bc_cfg.get("enabled"):
+        banner("BACKGROUND BIAS CORRECTION")
+        x_b, applied = correct_background_bias(x_b, train, bc_cfg, names, stats, hrrr, outdir)
+        x_b_tf = tf.convert_to_tensor(x_b, tf.float32)
+        runtime.x_b = x_b_tf                 # the anchored map and everything after use the corrected x_b
 
     def evaluate(x, subset):
         x = tf.convert_to_tensor(x, tf.float32)

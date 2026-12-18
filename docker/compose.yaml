@@ -30,6 +30,8 @@ services:
       OBS_ERRORS: ${OBS_ERRORS:-}
       BLOCK_SIGMAS: ${BLOCK_SIGMAS:-}
       REFC_ERR: ${REFC_ERR:-}
+      BIAS_CORR: ${BIAS_CORR:-}
+      BIAS_MEMORY: ${BIAS_MEMORY:-}
       EOF_FILE: ${EOF_FILE:-}
       EOF_SAVE: ${EOF_SAVE:-}
       LATENT_SEA_WEIGHT: ${LATENT_SEA_WEIGHT:-}

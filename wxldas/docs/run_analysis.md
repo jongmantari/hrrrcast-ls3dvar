@@ -9,10 +9,10 @@ python -m ls3dvar.cli.run_analysis --config <exp>/<cycle>/config.yaml \
     --truth-npz <reference>/<cycle>/hrrr_<tag>.npz --analysis-out <exp>/<cycle>/analysis.npz
 ```
 
-Almost everything happens in `main()` (`cli/run_analysis.py`, about 700 lines). This page follows it
+Almost everything happens in `main()` (`cli/run_analysis.py`, about 780 lines). This page follows it
 in order. Line numbers are approximate and refer to the current source.
 
-## 0. Settings (lines 261 to 345)
+## 0. Settings (lines 382 to 470)
 
 First `require_gpu` (`hrrrcast/gpu.py`) checks that TensorFlow sees a GPU and stops with exit 4 if not
 (`LS3DVAR_ALLOW_CPU=1` allows the CPU); `make_forecast_background` does the same. Without it a container
@@ -48,7 +48,7 @@ that lost the GPU runs on the CPU 10 to 15 times slower with nothing in the log 
    string). So the yaml sets the defaults and the command line wins. It prints `run settings: ...`.
 3. `outputs.directory` (set per cycle by `run_cycles` to `<cycle>/ls3dvar`) is created.
 
-## 1. Background and latent state (lines 346 to 364)
+## 1. Background and latent state (lines 471 to 512)
 
 ```python
 hrrr, gfs = np.load(cfg["hrrr_npz"]), np.load(cfg["gfs_npz"])
@@ -66,7 +66,7 @@ and when the GPU runs out of memory doing it (large domains) the run stops with 
 so. To fit large grids the decoder uses gradient checkpointing (`--decoder-recompute`, yaml `ls3dvar.decoder_recompute`: `auto`, the default, is on for `pca` and `latent` and off for `blocks`): each of its four stages keeps only its input and runs again in the backward pass, as in training (`RecomputeSubModel`). Values and gradients are the same; the solve costs about one more decoder pass per iteration. The log prints `decoder gradient: recompute on, GPU memory peak N GB`. `run_cycles` does not retry exit 3 (`workflow.core.NO_RETRY_EXIT`): another try would fail the
 same way.
 
-## 2. Observations, operators, QC (lines 365 to 505)
+## 2. Observations, operators, QC (lines 513 to 674)
 
 1. `load_observations(cfg)` ([obs.md](obs.md#pipelinepy)): read, time window, per variable, grid indices.
 2. Height corrections: `OROG_raw` from the npz; `observations.pressure_height_correction` turns on the
@@ -86,7 +86,7 @@ same way.
      `ObsDiag.reject_*` records the reasons;
    - the result goes into `data[key] = {y, s, iy, ix, op, n, dz, obs, rebuild}`, with $`\sigma_o`$ scaled per network.
 
-## 3. Hold-out split (lines 507 to 540)
+## 3. Hold-out split and background bias correction (lines 675 to 733)
 
 With `holdout_stations: k/K` (what `run_cycles` passes), the stations with `crc32(id) % K == k` are held
 out (`obs/holdout.py`). Older modes: `--fold k/K` (fixed permutation of grid locations) or a random
@@ -95,7 +95,28 @@ and `test` (held out), rebuilding the height-corrected operators for each subset
 `station hold-out 0/5: 29 stations never assimilated` and the counts per variable. `evaluate(x, subset)`
 computes the rms of $`H(\mathbf x) - \mathbf y`$ per group; it is called for $`\mathbf x_b`$ now and $`\mathbf x_a`$ after the solve.
 
-## 4. B, truth, pseudo-observations (lines 541 to 760)
+**Background bias correction** (`correct_background_bias`, only with `ls3dvar.bias_correction.enabled`,
+`BIAS_CORR=on` in `run/ls3dvar.sh`). 3DVar assumes the background has no mean error. A cycled HRRRCast
+background drifts: on fl_big1100km (24 Nov 2026) its mean T2M departure $`H(\mathbf x_b)-\mathbf y`$ was
+−0.13, −0.50, −1.15 and −1.03 K in the four cycles; each analysis removed most of it and the next 1-hour
+forecast brought it back. Before the minimization, for each configured group (default `t2m` to `T2M`):
+
+1. $`b_{now}`$ = mean of $`\mathbf y - H(\mathbf x_b)`$ over the **assimilated** observations of this
+   cycle (after QC; the held-out stations stay independent);
+2. $`b = m\,b_{prev} + (1-m)\,b_{now}`$, where $`b_{prev}`$ is the latest earlier cycle's value in
+   `<exp>/bias_state.json` and $`m`$ is `memory` (`BIAS_MEMORY`, default 0.5); first cycle: $`b=b_{now}`$;
+3. $`b`$ is limited to ±`max_abs` (3 K) and added to that channel of $`\mathbf x_b`$ over land
+   (`LAND_raw > 0.5`; `mask: none` for everywhere);
+4. the value is written back to `bias_state.json` under the cycle's name.
+
+Everything after this works on the corrected $`\mathbf x_b`$: the anchored map (`runtime.x_b`), the
+blocks, the scores and `obs_diag` (`hofx0`). The log shows one line per group, e.g.
+`BIAS t2m: mean O-B +1.032 K (n=181), previous +0.497 -> added +0.765 to T2M (land); mean O-B now +0.267`.
+The correction also reaches land far from any station, where the increments of the blocks
+($`L`$ = 10 cells, about 30 km) do not. It does not change the model's drift in the forecasts that start
+from the analysis.
+
+## 4. B, truth, pseudo-observations (lines 734 to 950)
 
 1. **Blocks**: `_BlockStd` maps a block name (any channel with statistics, aliases accepted) to
    `(channel index, std)`. Each `--block CH:SIGMA:L[:land]` becomes `(name, sigma_physical, L, masked)`;
@@ -133,7 +154,7 @@ computes the rms of $`H(\mathbf x) - \mathbf y`$ per group; it is called for $`\
 6. **Latent sea weight**: with `pca` and `latent_sea_weight < 1`, `latent_weight_field(LAND_raw, ...)`.
 7. The variables scored against truth: T2M, D2M, PRES, plus U10, V10, TMP_850, REFC, APCP when they exist.
 
-## 5. Minimization (lines 761 to 800)
+## 5. Minimization (lines 951 to 982)
 
 For every combination of correlation length (pca), $`\sigma_b`$ and PRES length (normally one):
 
@@ -156,7 +177,7 @@ for outer in range(outer_loops):
   each starts from the previous result with the same background term (the operators are not
   relinearized: TensorFlow differentiates the full nonlinear map at every evaluation).
 
-## 6. Results and files (lines 800 to 960)
+## 6. Results and files (lines 983 to 1161)
 
 After the solve the log splits $`J_b=\tfrac12|\mathbf v|^2`$ by control part (`jb_breakdown`): the
 latent part and each surface block, with their shares, e.g.
@@ -210,6 +231,7 @@ large for that group. The REFC pseudo-obs are most of $`p`$, so read the station
 | `apply_config_defaults(ap, args, cfg)` | Fill flags not given on the command line from the yaml |
 | `pseudo_settings(args, cfg)` | `(pseudo-obs specs, box, insert channels, insert weight)` from flags or yaml |
 | `refc_source_settings(args, cfg)` | `(source, mrms dir, field)` |
+| `correct_background_bias(x_b, train, bc, names, stats, hrrr, outdir)` | Background bias correction of step 3; returns the corrected x_b and the value added per group |
 | `load_mrms_refc(mrms_dir, when, field, shape)` | MRMS REFC on the model grid at the analysis time; stops if the file is missing or the grid differs |
 | `main()` | Everything above |
 

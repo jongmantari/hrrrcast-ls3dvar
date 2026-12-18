@@ -15,6 +15,9 @@
 | Test | Needs | Run | Checks |
 |---|---|---|---|
 | `test_bmatrix.py` | TensorFlow (CPU is fine), nothing else | `cd wxldas && PYTHONPATH=. python -m ls3dvar.tests.test_bmatrix` (or `pytest`) | EOFs, variance-preserving smoother, EOF file save/load, `ControlSpaceRuntime` anchor, hybrid split (blocks vs latent, land mask), gradient through both parts, blocks-only, latent sea weight |
+| `test_decoder_recompute.py` | TensorFlow (CPU is fine) | `cd wxldas && PYTHONPATH=. python -m ls3dvar.tests.test_decoder_recompute` | gradient through the decoder with per-stage recompute equals the plain gradient |
+| `test_bound.py` | TensorFlow (CPU is fine) | `cd wxldas && PYTHONPATH=. python -m ls3dvar.tests.test_bound` | the bound penalty (`ls3dvar.constraints`) keeps a field at or above its minimum |
+| `test_bias_correction.py` | TensorFlow (CPU is fine) | `cd wxldas && PYTHONPATH=. python -m ls3dvar.tests.test_bias_correction` | background bias correction: full mean O-B in the first cycle, land only, blended with the previous cycle through `bias_state.json`, limited by `max_abs` |
 | `test_decode_parity.py` | weights, GPU or CPU, one staged hour | `python -m ls3dvar.tests.test_decode_parity --hrrr-npz H.npz --gfs-npz G.npz [--save out.npz] [--ref-npz ref.npz --ref-map refine=key]` | `EncoderRuntime -> ProcessorRuntimeTF -> DecoderRuntime` against one forward pass of the Keras model at every stage (latent, processor output, d0, d1, d2, refine), to `--atol/--rtol` 1e-4 |
 | `test_encode_decode_roundtrip.py` | weights, one staged hour | `python -m ls3dvar.tests.test_encode_decode_roundtrip --hrrr-npz H.npz --gfs-npz G.npz [--anchor] [--tl-check] [--t T]` | HRRRCast as a denoiser reproduces its input: rmse per channel below `--tol-rmse` (0.05 sigma); `--anchor` checks the anchored decode is exact; `--tl-check` checks the latent tangent linear |
 

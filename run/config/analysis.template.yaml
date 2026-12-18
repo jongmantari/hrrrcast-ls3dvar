@@ -83,11 +83,12 @@ ls3dvar:
       stationPressure: 300.0
       windEastwardAt10M: 10.0
       windNorthwardAt10M: 10.0
-  bias_correction:
-    enabled: false
-    airTemperatureAt2M: false
-    dewPointTemperatureAt2M: false
-    stationPressure: false
+  bias_correction:              # background bias correction before the solve (run_analysis.md, step 3)
+    enabled: ${BIAS_CORR}          # BIAS_CORR=on in run/ls3dvar.sh
+    variables: {t2m: T2M}        # obs group -> model channel
+    memory: ${BIAS_MEMORY}         # b = memory * b_previous_cycle + (1 - memory) * mean(O-B) this cycle
+    max_abs: {t2m: 3.0}          # limit, K
+    mask: land                   # land (LAND_raw > 0.5) or none
   pseudo_obs:
     enabled: true
     box: 2

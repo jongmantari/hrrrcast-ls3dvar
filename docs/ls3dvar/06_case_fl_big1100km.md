@@ -222,3 +222,75 @@ and the TMP850 loss at 3 h shrinks from
 −1.0% to −0.4%. The penalty version reached the iteration limit in every cycle, fit the stations worse,
 and let spurious echoes build up (run_analysis.md, step 4); keep `REFC_BOUND=off`.
 
+
+## 8. Tuning the observation errors and block sigmas
+
+The starting errors (template: $`\sigma_o`$ 1.5 K, 1.5 K, 50 Pa, 2 m/s, 2 m/s for T2M, D2M, PS, U10,
+V10) were guesses. Hybrid run with L 2 and the clip (`pca_L2_jb`), then two rounds of Desroziers
+(`python -m ls3dvar.tools.desroziers <exp>`), each run with the errors the previous one implied:
+
+| Run | `OBS_ERRORS` ($`\sigma_o`$) | `BLOCK_SIGMAS` |
+|---|---|---|
+| start (`pca_L2_jb`) | 1.5 / 1.5 / 50 / 2 / 2 (template) | 0.4 / 1.2 / 40 / 1.5 / 1.5 (template) |
+| round 1 (`pca_L2_r1b`) | 1.1 / 0.8 / 42 / 1.0 / 1.0 | 0.6 / 0.7 / 35 / 0.8 / 0.8 |
+| round 2 (`pca_L2_r2`) | 0.9 / 0.8 / 42 / 1.0 / 1.0 | 0.7 / 0.85 / 40 / 1.0 / 1.0 |
+
+Desroziers on the start run gave $`\sigma_o`$ 1.05 K, 0.79 K, 42 Pa, 0.98 and 1.09 m/s, and
+$`\sigma_b`$ 0.56 K, 0.62 K, 33 Pa, 0.74 and 0.77 m/s: every assumed $`\sigma_o`$ was too large. After
+round 1 the estimates matched what was used except T2M (0.86 K), and the held-out innovations pointed to
+somewhat larger block sigmas; round 2 applied both.
+
+Held-out stations, rms at analysis time and forecast leads 1, 2, 3 h, mean over the 4 cycles:
+
+| | Blocks + clip (0 h, 3 h) | Round 1 | Round 2 |
+|---|---|---|---|
+| T2M (K) | 1.294, 2.269 | 0.983 / 1.543 / 1.839 / 2.050 | 0.968 / 1.507 / 1.822 / 2.058 |
+| D2M (K) | 1.097, 2.003 | 1.099 / 1.384 / 1.701 / 2.054 | 1.105 / 1.379 / 1.712 / 2.063 |
+| PS (Pa) | 53.9, 95.0 | 54.3 / 64.0 / 75.1 / 94.8 | 54.7 / 63.7 / 74.0 / 96.6 |
+| U10 (m/s) | 1.232 (0 h) | 1.220 / 1.658 / 1.910 / 2.011 | 1.217 / 1.634 / 1.884 / 2.002 |
+| V10 (m/s) | 1.381 (0 h) | 1.375 / 1.588 / 1.613 / 1.772 | 1.387 / 1.576 / 1.609 / 1.769 |
+
+The start run had T2M 1.140 / 1.690 / 1.959 / 2.157 K; round 1 lowered it by 14, 9, 6 and 5%.
+Round 2 changed little from round 1 (T2M −2% to 0%, the rest within about 2%), so the tuning has
+converged. Against blocks with the clip, T2M is 25% better at analysis time and 9% better at 3 h;
+the other variables are about the same (D2M at 3 h 3% worse). Do not lower the T2M $`\sigma_o`$ below
+0.9 K: at 12 UTC the analysis already fits the stations more closely than the HRRR analysis does (T2M
+near stations, against the HRRR analysis, 12% worse, while the held-out stations improve by 16%).
+
+The chi-square line (run_analysis.md, step 6) agrees: with the round-1 errors, $`2J_o/p`$ of the
+stations at the background is above 1 except T2M in the first cycles, and at the analysis rises to
+about 1.0 to 1.1 by cycle 4. Jb by control part: REFC 56 to 79%, each station block 2 to 9%, latent 1 to 4%.
+
+The tuned settings, for this case:
+
+```bash
+DATA_DIR=~/fresh_fl SKIP_PREP=1 CONTROL=pca CORR_LENGTH=2 \
+  OBS_ERRORS="t2m=0.9,d2m=0.8,ps=42,u10=1.0,v10=1.0" \
+  BLOCK_SIGMAS="T2M=0.7,D2M=0.85,PRES=40,U10=1.0,V10=1.0" \
+  EXP_NAME=fl_big1100km_20261124_pca_L2_r2 ./run.sh case fl_big1100km_20261124
+```
+
+They are not the template defaults: they were tuned on one case of four hours with the hybrid, and the
+template still serves blocks runs and other domains.
+
+## 9. T2M background bias
+
+No setting of the sigmas removes the T2M cold drift of the cycled background. Its mean
+$`H(\mathbf x_b)-\mathbf y`$ at the assimilated stations was −0.13, −0.50, −1.15 and −1.03 K in the four
+cycles of round 2; each analysis removed most of it (to about −0.25 K) and the next 1-hour forecast
+brought it back. 3DVar assumes an unbiased background, so this is now the largest systematic error left
+in T2M.
+
+`BIAS_CORR=on` adds the mean T2M O-B of the assimilated stations, smoothed across cycles
+(`BIAS_MEMORY`, default 0.5), to the background over land before the solve; the held-out stations are
+not used, so they still score it fairly. How it works: run_analysis.md, step 3.
+
+```bash
+DATA_DIR=~/fresh_fl SKIP_PREP=1 CONTROL=pca CORR_LENGTH=2 \
+  OBS_ERRORS="t2m=0.9,d2m=0.8,ps=42,u10=1.0,v10=1.0" \
+  BLOCK_SIGMAS="T2M=0.7,D2M=0.85,PRES=40,U10=1.0,V10=1.0" \
+  BIAS_CORR=on EXP_NAME=fl_big1100km_20261124_pca_L2_bc ./run.sh case fl_big1100km_20261124
+grep "BIAS t2m" ~/fresh_fl/experiments/fl_big1100km/fl_big1100km_20261124_pca_L2_bc/run.log
+```
+
+Compare with `pca_L2_r2` (section 8) on the held-out stations. Results: to be added after the run.

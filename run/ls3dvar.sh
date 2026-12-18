@@ -21,6 +21,7 @@
 #           REFC_BOUND=off | sigma dBZ (REFC >= 0 as a penalty in J)   CLIP_FLOOR=true | false
 #           OBS_ERRORS="t2m=1.1,d2m=0.8,ps=42,u10=1,v10=1"  BLOCK_SIGMAS="T2M=0.6,D2M=0.7,PRES=35,U10=0.8,V10=0.8"
 #           REFC_ERR=3 (REFC pseudo-obs error, dBZ)   (defaults: run/config/analysis.template.yaml)
+#           BIAS_CORR=off | on (T2M background bias correction)   BIAS_MEMORY=0.5
 set -euo pipefail
 
 # ---- where things are: container defaults, or worked out from this script's checkout -------------------
@@ -121,6 +122,11 @@ case ${REFC_BOUND:=off} in
 esac
 case ${CLIP_FLOOR:=true} in true|false) ;; *) echo "CLIP_FLOOR=$CLIP_FLOOR: true or false" >&2; exit 2 ;; esac
 export REFC_BOUND CONSTRAINTS CLIP_FLOOR
+# T2M background bias correction: BIAS_CORR=on adds the smoothed mean T2M O-B over land before the solve
+case ${BIAS_CORR:=off} in on) BIAS_CORR=true ;; off) BIAS_CORR=false ;;
+  *) echo "BIAS_CORR=$BIAS_CORR: on or off" >&2; exit 2 ;; esac
+case ${BIAS_MEMORY:=0.5} in *[!0-9.]*|'') echo "BIAS_MEMORY=$BIAS_MEMORY: 0 to 1" >&2; exit 2 ;; esac
+export BIAS_CORR BIAS_MEMORY
 
 hours() {  # START END -> list of YYYY-MM-DDTHH
   local t; t=$(date -u -d "${1/T/ } UTC" +%s); local e; e=$(date -u -d "${2/T/ } UTC" +%s)
