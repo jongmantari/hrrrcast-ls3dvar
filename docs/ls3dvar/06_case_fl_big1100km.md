@@ -296,29 +296,28 @@ grep "BIAS " ~/fresh_fl/experiments/fl_big1100km/fl_big1100km_20261124_pca_L2_bc
 The `BIAS` lines are in each cycle's `analysis.log`, not in `run.log`. In `run.log`, the line
 `t2m mean(H x - y): background` now shows the background after the correction.
 
-Result (`pca_L2_bc`, 18 Dec 2026), held-out stations, rms at analysis time and leads 1, 2, 3 h, mean
-over the 4 cycles, against round 2 (section 8):
+Two runs (18 Dec 2026): `pca_L2_bc` corrects T2M only, `pca_L2_bc2` corrects T2M and D2M
+(`BIAS_VARS=t2m,d2m`). Held-out stations, rms at analysis time and leads 1, 2, 3 h, mean over the 4
+cycles:
 
-| | Round 2 | T2M bias correction | Change |
+| | Round 2 (no correction) | T2M only (`bc`) | T2M and D2M (`bc2`) |
 |---|---|---|---|
-| T2M (K) | 0.968 / 1.507 / 1.822 / 2.058 | 0.946 / 1.422 / 1.753 / 2.012 | −2 / −6 / −4 / −2% |
-| D2M (K) | 1.105 / 1.379 / 1.712 / 2.063 | 1.107 / 1.437 / 1.765 / 2.122 | 0 / +4 / +3 / +3% |
-| PS (Pa) | 54.7 / 63.7 / 74.0 / 96.6 | 54.7 / 63.8 / 73.7 / 95.8 | 0 / 0 / 0 / −1% |
-| U10 (m/s) | 1.217 / 1.634 / 1.884 / 2.002 | 1.177 / 1.634 / 1.877 / 1.989 | −3 / 0 / 0 / −1% |
-| V10 (m/s) | 1.387 / 1.576 / 1.609 / 1.769 | 1.389 / 1.576 / 1.607 / 1.760 | 0 / 0 / 0 / −1% |
+| T2M (K) | 0.968 / 1.507 / 1.822 / 2.058 | 0.946 / 1.422 / 1.753 / 2.012 | 0.947 / 1.444 / 1.793 / 2.056 |
+| D2M (K) | 1.105 / 1.379 / 1.712 / 2.063 | 1.107 / 1.437 / 1.765 / 2.122 | 1.109 / 1.371 / 1.690 / 2.053 |
+| PS (Pa) | 54.7 / 63.7 / 74.0 / 96.6 | 54.7 / 63.8 / 73.7 / 95.8 | 54.7 / 63.3 / 73.9 / 96.3 |
+| U10 (m/s) | 1.217 / 1.634 / 1.884 / 2.002 | 1.177 / 1.634 / 1.877 / 1.989 | 1.218 / 1.635 / 1.880 / 1.993 |
+| V10 (m/s) | 1.387 / 1.576 / 1.609 / 1.769 | 1.389 / 1.576 / 1.607 / 1.760 | 1.388 / 1.577 / 1.608 / 1.760 |
 
-The mean T2M departure of the corrected background at the assimilated stations was −0.03, −0.20, −0.42
-and −0.13 K (round 2: −0.13, −0.50, −1.15, −1.03 K). T2M improves at every lead, most at 1 h (6%), so
-the gain carries into the forecasts more than expected. D2M gets 3 to 4% worse at 1 to 3 h: only
-T2M was warmed, so the relative humidity of the initial state dropped, while the D2M background is
-also too low (mean O-B +0.45 K over the 4 cycles). The model's drift itself is unchanged: the
-uncorrected background is still 0.9 to 1.1 K too cold by the third and fourth cycles.
+Against round 2:
 
-Next test: correct D2M too (`BIAS_VARS=t2m,d2m`), keeping T2M and D2M consistent:
+- **T2M only**: T2M −2, −6, −4, −2%; D2M 0, +4, +3, +3% (worse). Warming T2M alone lowered the
+  relative humidity of the initial state, while the D2M background was also too low (mean O-B +0.45 K).
+- **T2M and D2M**: T2M −2, −4, −2, 0%; D2M 0, −1, −1, 0%; the rest within 1%. Nothing is worse
+  than round 2. The mean D2M O-B at the assimilated stations drops from +0.45 to +0.08 K.
 
-```bash
-DATA_DIR=~/fresh_fl SKIP_PREP=1 CONTROL=pca CORR_LENGTH=2 \
-  OBS_ERRORS="t2m=0.9,d2m=0.8,ps=42,u10=1.0,v10=1.0" \
-  BLOCK_SIGMAS="T2M=0.7,D2M=0.85,PRES=40,U10=1.0,V10=1.0" \
-  BIAS_CORR=on BIAS_VARS=t2m,d2m EXP_NAME=fl_big1100km_20261124_pca_L2_bc2 ./run.sh case fl_big1100km_20261124
-```
+T2M alone gives the largest T2M gain, at a D2M cost. T2M with D2M gives a smaller T2M gain and no loss
+anywhere; it is the recommended setting for this case (`BIAS_CORR=on BIAS_VARS=t2m,d2m`). The
+correction removes the mean error the background starts with; the model's drift during the forecasts
+is unchanged (the uncorrected background is still 0.9 to 1.1 K too cold in T2M by the third and fourth
+cycles). Both runs are one case of four cycles with about 45 held-out stations per variable, so
+differences of 1 to 2% are within the noise.

@@ -118,7 +118,8 @@ from the analysis.
 
 The `BIAS` lines go to the cycle's `analysis.log` only; `run.log` shows the scores, where
 `mean(H x - y): background` is then the corrected background. On fl_big1100km, T2M alone improved
-held-out T2M by 2 to 6% at 0 to 3 h and made D2M 3 to 4% worse at 1 to 3 h (page 06, section 9).
+held-out T2M by 2 to 6% at 0 to 3 h and made D2M 3 to 4% worse at 1 to 3 h; T2M with D2M
+(`BIAS_VARS=t2m,d2m`) improved T2M by up to 4% with no variable worse (page 06, section 9).
 
 ## 4. B, truth, pseudo-observations (lines 734 to 950)
 
