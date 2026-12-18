@@ -532,6 +532,7 @@ cli.run_analysis:main
 |-- cli.run_analysis:apply_config_defaults
 |   `-- cli.run_analysis:block_spec
 |-- cli.run_analysis:banner
+|-- cli.run_analysis:chi_square
 |-- cli.run_analysis:gpu_peak_gb
 |-- cli.run_analysis:jb_breakdown
 |-- cli.run_analysis:load_mrms_refc

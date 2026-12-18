@@ -128,6 +128,7 @@ HYBRID: latent block=68,510  state blocks=6 x 65,949                          si
 ITER=001 J= ... Jb= ... Jt2m= ... Jpo_REFC= ...                               one line per iteration
 EARLY STOP: stall, best J improved 0.446% over the last 5 evaluations         normal stop
 Jb by control part: latent 61.2 (21%) | T2M 120.4 (41%) | ... | REFC 57.1 (19%)   who did the fitting (hybrid)
+CHI2: 2J/p 0.62 (p=...) | 2Jb/p ... | t2m 2Jo/p 0.31 (bg 0.83, p=198) | ...      chi-square: about 1 when B and R fit
 t2m  assimilated: 1.0433 -> 0.9736 (+6.68%)   held-out: 1.1660 -> 1.1368      O-B -> O-A rms
 latent increment rms = ...   state increment rms = ...                        size of the correction
 vs TRUTH  rms(bg-truth) -> rms(an-truth) [all | near obs | far-land | far-sea]   against the HRRR analysis

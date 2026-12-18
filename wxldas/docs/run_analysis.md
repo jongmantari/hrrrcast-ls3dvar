@@ -165,6 +165,15 @@ hybrid every observation term acts on both parts, and the solver puts the fit wh
 $`J_b`$; this line shows where that was. A small latent share means the blocks did the fitting and the
 hybrid behaves like blocks.
 
+The line after it is the chi-square diagnostic of the minimum (`chi_square`; Talagrand 1999, Desroziers
+and Ivanov 2001), e.g. `CHI2: 2J/p 0.62 (p=14,302) | 2Jb/p 0.03 | t2m 2Jo/p 0.31 (bg 0.83, p=198) | ...`.
+With B and R both right, $`E[2J(\mathbf x_a)] = p`$, the number of observations, so $`2J/p\approx 1`$;
+above 1 the assumed errors are too small, below 1 too large. Per group, $`2J_o/p`$ at the analysis is below
+1 (expected $`1-\mathrm{tr}(H_kK)/p_k`$), and at the background (`bg`) it is the normalized innovation
+variance $`(\sigma_b^2+\sigma_o^2)/\sigma_o^2`$, above 1. A `bg` value below 1 means $`\sigma_o`$ is too
+large for that group. The REFC pseudo-obs are most of $`p`$, so read the station groups one by one.
+`tools.desroziers` gives the same per variable from `obs_diag_all.csv` (`chi2_b`, `chi2_a`).
+
 1. `latent_a = cs.to_latent(ctrl_a)`; `x_a = cs.forecast_only(ctrl_a, state)` (latent part plus
    blocks); inserts applied.
 2. Scores printed (the block after `<tag>: O-B -> O-A rms` in the log): per group, O-B and O-A rms for the

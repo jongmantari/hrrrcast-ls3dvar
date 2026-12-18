@@ -9,7 +9,12 @@ With d_b = y - H(x_b) (ombg) and d_a = y - H(x_a) (oman), for the ASSIMILATED ob
     sigma_o^2  ~  E[ d_a  d_b ]               observation error the data imply
     sigma_b^2  ~  E[ (d_b - d_a) d_b ]        background error in observation space (H B H^T)
 (products of de-biased departures; the two add up to E[d_b^2] exactly, so they split the innovation
-variance between background and observation errors and are no check on it). Compare sigma_o with the error the analysis used (EffectiveError),
+variance between background and observation errors and are no check on it).
+
+Chi-square columns (Talagrand 1999): chi2_b = mean (d_b / sigma_o)^2, the normalized innovation variance,
+expected (sigma_b^2 + sigma_o^2) / sigma_o^2 > 1; chi2_a = mean (d_a / sigma_o)^2 = 2 Jo(x_a) / p for the
+variable, expected 1 - tr(H_k K) / p_k < 1. The analysis log line CHI2 gives the same per group and
+2 J(x_a) / p over all groups, expected about 1 when B and R are right. Compare sigma_o with the error the analysis used (EffectiveError),
 and sigma_b with what B gives at the stations: for blocks the block sigma (T2M 0.4 K, ...); for the hybrid
 the block sigma plus what the latent part adds. Ratios far from 1 say which side to retune. The held-out
 stations, never assimilated, are the independent check: with cycling, the background at assimilated
@@ -44,12 +49,15 @@ def desroziers(df):
         sb2 = float(np.mean((db - da) * db))
         used = float(np.sqrt(np.mean(np.square(a["EffectiveError"].to_numpy(float)))))
         hb = h["ombg"].to_numpy(float) - h["ombg"].mean() if len(h) else np.array([])
+        e = a["EffectiveError"].to_numpy(float)
         rows.append(dict(variable=var, n=len(a),
                          sigma_o_used=used,
                          sigma_o_est=np.sqrt(so2) if so2 > 0 else np.nan,
                          ratio_o=(np.sqrt(so2) / used) if so2 > 0 and used > 0 else np.nan,
                          sigma_b_est=np.sqrt(sb2) if sb2 > 0 else np.nan,
                          innov_rms=float(np.sqrt(np.mean(db * db))),
+                         chi2_b=float(np.mean(np.square(a["ombg"].to_numpy(float) / e))),
+                         chi2_a=float(np.mean(np.square(a["oman"].to_numpy(float) / e))),
                          heldout_n=len(h),
                          heldout_innov_rms=float(np.sqrt(np.mean(hb * hb))) if len(hb) else np.nan))
     return pd.DataFrame(rows)
@@ -66,7 +74,7 @@ def main():
     df = pd.read_csv(p)
     pd.set_option("display.width", 200)
     fmt = {c: "{:.3f}".format for c in ("sigma_o_used", "sigma_o_est", "ratio_o", "sigma_b_est", "innov_rms",
-                                        "heldout_innov_rms")}
+                                        "chi2_b", "chi2_a", "heldout_innov_rms")}
     print(f"Desroziers diagnostics, assimilated observations, {p}")
     print("sigma_o_est^2 = E[d_a d_b]   sigma_b_est^2 = E[(d_b - d_a) d_b]   (they sum to innov_rms^2); "
           "heldout_innov_rms is the independent check\n")

@@ -166,6 +166,32 @@ def obs_vectors(obs_list, sigma):
     return y, s
 
 
+def chi_square(history, groups):
+    """
+    Chi-square diagnostic of the minimum (Talagrand 1999; Desroziers and Ivanov 2001): with B and R both
+    right, E[2 J(x_a)] = p, the number of observations, so 2J/p is about 1; above 1 the assumed errors are
+    too small, below 1 too large. It splits as E[2 Jb(x_a)] = tr(HK) and E[2 Jo(x_a)] = p - tr(HK), so each
+    observation group has 2 Jo_k / p_k below 1 (the more the analysis draws to it, the lower), and
+    2 Jo_k at the background over p_k is the normalized innovation variance (sigma_b^2 + sigma_o^2) / sigma_o^2
+    in observation space. history: the solver history (the row with the lowest J is used, and the first row
+    for the background); groups: the observation groups (n each). Returns the log line, or '' without
+    history.
+    """
+    if not history:
+        return ""
+    best = min(history, key=lambda r: r["J"])
+    first = history[0]
+    p_tot = sum(int(g.get("n", 0)) for g in groups.values())
+    if p_tot == 0:
+        return ""
+    parts = [f"2J/p {2 * best['J'] / p_tot:.2f} (p={p_tot})", f"2Jb/p {2 * best['Jb'] / p_tot:.2f}"]
+    for k, g in groups.items():
+        n = int(g.get("n", 0))
+        if n and f"J_{k}" in best:
+            parts.append(f"{k} 2Jo/p {2 * best[f'J_{k}'] / n:.2f} (bg {2 * first[f'J_{k}'] / n:.2f}, p={n})")
+    return "  CHI2: " + " | ".join(parts)
+
+
 def jb_breakdown(cs, ctrl_a, ctrl_b, sigma):
     """
     Jb = 1/2 |(c_a - c_b) / sigma|^2 split by control part: {'latent': .., 'T2M': .., ...} for the hybrid
@@ -888,6 +914,9 @@ def main():
         latent_a = to_latent(ctrl_a)
         x_a = np.array(cs.forecast_only(ctrl_a, state).numpy(), copy=True)   # includes blocks
         jb_parts = jb_breakdown(cs, ctrl_a, ctrl_b, ctrl_sigma)
+        chi2_line = chi_square(inner, train)
+        if chi2_line:
+            print(chi2_line)
         if jb_parts:
             tot_ = sum(jb_parts.values())
             print("  Jb by control part: " + " | ".join(
