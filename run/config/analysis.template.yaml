@@ -86,6 +86,7 @@ ls3dvar:
   pseudo_obs:
     enabled: true
     box: 2
+    clip_floor: true   # raise analysis values below a channel's floor to it (no negative REFC)
     channels:
     - {var: REFC, error: 3.0, floor: 0.0}
   insert: {channels: [], weight: 1.0}

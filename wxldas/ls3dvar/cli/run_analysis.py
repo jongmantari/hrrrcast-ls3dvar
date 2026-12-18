@@ -694,6 +694,7 @@ def main():
     # pseudo-observations / insertion from the reference (fake OSSE)
     # ------------------------------------------------------------------
     po_specs, po_box, ins_names, ins_w = pseudo_settings(args, cfg)
+    clip_floor = bool(((cfg.get("ls3dvar", {}) or {}).get("pseudo_obs") or {}).get("clip_floor", True))
     refc_src, mrms_dir, mrms_field = refc_source_settings(args, cfg)
     ch_refc = names.index(resolve_name(names, "REFC")) if "REFC" in names else None
     used = {resolve_name(names, n) for n, *_ in po_specs} | {resolve_name(names, n) for n in ins_names}
@@ -710,7 +711,7 @@ def main():
                                                              if truth is not None else "")
         print(f"\nREFC source: MRMS {mp}  field {mrms_field}  mean {np.nanmean(mr):.3f} dBZ  "
               f">=20 dBZ {100 * np.nanmean(mr >= 20):.2f}%  no coverage {100 * np.isnan(mr).mean():.1f}%")
-    pseudo, inserts = {}, []
+    pseudo, inserts, floors = {}, [], []
     if po_specs:
         banner(f"PSEUDO-OBS from {src_label}  (superob box {po_box} cells ~ {po_box * dx_km:.0f} km)")
         H_, W_ = x_b.shape[1:3]
@@ -721,6 +722,8 @@ def main():
             ch = names.index(nm)
             mu, sd = stats.get(nm)
             op_ = make_superob_operator(ch, mu, sd, po_box, floor)
+            if floor is not None and clip_floor:
+                floors.append((nm, ch, (floor - mu) / sd, floor))
             y_all = op_(truth_tf, tf.constant(by), tf.constant(bx)).numpy()
             ok = np.isfinite(y_all)
             iy_, ix_ = tf.constant(by[ok]), tf.constant(bx[ok])
@@ -857,6 +860,14 @@ def main():
                 x_a[0, ..., ch_] = np.where(np.isfinite(new_),
                                             (1.0 - ins_w) * x_a[0, ..., ch_] + ins_w * np.nan_to_num(new_),
                                             x_a[0, ..., ch_])
+        for nm_, ch_, lo_, fl_ in floors:
+            # the superob operator barely penalizes values below the floor (leak), so the increment that
+            # removes an echo can leave negative dBZ around it; HRRR and MRMS have none, and cycling grows them
+            below = x_a[0, ..., ch_] < lo_
+            if below.any():
+                print(f"  {nm_}: {100 * below.mean():.2f}% of cells below the floor {fl_:g} raised to it "
+                      f"(analysis min {float(x_a[0, ..., ch_].min() * stats.get(nm_)[1] + stats.get(nm_)[0]):.1f})")
+                x_a[0, ..., ch_] = np.maximum(x_a[0, ..., ch_], lo_)
         inc = x_a - x_b
         dz = (latent_a - latent_b).numpy()
         fit_a_tr = evaluate(x_a, train)

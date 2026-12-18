@@ -106,7 +106,11 @@ computes the rms of $`H(\mathbf x) - \mathbf y`$ per group; it is called for $`\
    copy of the reference state (normalized; NaN where MRMS has no coverage). For each pseudo-obs channel,
    `make_superob_operator(channel, mean, std, box, floor)` averages over `box x box` tiles; applied to the
    source it gives y (tiles without coverage are dropped), applied to x it is the operator. The groups are
-   added to `train` as `po_REFC` (`Jpo_REFC` in the log).
+   added to `train` as `po_REFC` (`Jpo_REFC` in the log). Below the floor the operator keeps only 20% of
+   the slope (`leak`), so the increment that removes an echo can leave negative dBZ around it, which
+   neither HRRR nor MRMS has and which cycling makes worse (fl_big1100km: down to -95 dBZ by the fourth
+   cycle). After the solve, channels with a floor are raised to it (`ls3dvar.pseudo_obs.clip_floor`,
+   default true); the log prints the share of cells raised.
 5. **Inserts** (`--insert`): channels to overwrite with the source after the solve (none in the
    container config).
 6. **Latent sea weight**: with `pca` and `latent_sea_weight < 1`, `latent_weight_field(LAND_raw, ...)`.

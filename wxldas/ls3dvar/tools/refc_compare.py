@@ -47,12 +47,15 @@ def main():
     ap.add_argument("--data", required=True, help="data folder (DATA_DIR on the host)")
     ap.add_argument("--domain", required=True)
     ap.add_argument("--exp", required=True, help="experiment name")
-    ap.add_argument("--models", default="/models", help="folder with normalize-stats.nc")
+    ap.add_argument("--models", default="/models",
+                    help="folder with normalize-stats.nc (or its net-diffusion/ subfolder)")
     ap.add_argument("--field", default="refc_t_mean", help="MRMS field (as the analysis: refc_t_mean)")
     a = ap.parse_args()
     data = Path(a.data).expanduser()
     exp = data / "experiments" / a.domain / a.exp
     stats_nc = Path(a.models).expanduser() / "normalize-stats.nc"
+    if not stats_nc.exists() and (stats_nc.parent / "net-diffusion" / stats_nc.name).exists():
+        stats_nc = stats_nc.parent / "net-diffusion" / stats_nc.name      # bundle layout: models/net-diffusion/
     cycles = sorted(p for p in exp.glob("*Z") if (p / "analysis.npz").exists())
     if not cycles:
         raise SystemExit(f"no cycles with analysis.npz under {exp}")

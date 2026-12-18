@@ -18,7 +18,7 @@ functions of the package (see the script for what is and isn't resolved).
 - [ls3dvar.cli.large_scale_blend](#ls3dvarclilarge_scale_blend) (254 lines)
 - [ls3dvar.cli.make_forecast_background](#ls3dvarclimake_forecast_background) (263 lines)
 - [ls3dvar.cli.pool_station_reports](#ls3dvarclipool_station_reports) (83 lines)
-- [ls3dvar.cli.run_analysis](#ls3dvarclirun_analysis) (1006 lines)
+- [ls3dvar.cli.run_analysis](#ls3dvarclirun_analysis) (1017 lines)
 - [ls3dvar.cli.run_cycles](#ls3dvarclirun_cycles) (1156 lines)
 - [ls3dvar.cli.run_forecasts](#ls3dvarclirun_forecasts) (167 lines)
 - [ls3dvar.cli.verify_state](#ls3dvarcliverify_state) (301 lines)
@@ -54,7 +54,7 @@ functions of the package (see the script for what is and isn't resolved).
 - [ls3dvar.tools.det_runner](#ls3dvartoolsdet_runner) (56 lines)
 - [ls3dvar.tools.gate](#ls3dvartoolsgate) (549 lines)
 - [ls3dvar.tools.inventory](#ls3dvartoolsinventory) (191 lines)
-- [ls3dvar.tools.refc_compare](#ls3dvartoolsrefc_compare) (92 lines)
+- [ls3dvar.tools.refc_compare](#ls3dvartoolsrefc_compare) (95 lines)
 - [ls3dvar.workflow](#ls3dvarworkflow) (6 lines)
 - [ls3dvar.workflow.core](#ls3dvarworkflowcore) (362 lines)
 - [ls3dvar.workflow.stages](#ls3dvarworkflowstages) (499 lines)
@@ -499,7 +499,7 @@ called by: `cli.pool_station_reports:<module>`
 
 ## ls3dvar.cli.run_analysis
 
-`wxldas/ls3dvar/cli/run_analysis.py`, 1006 lines; runnable: `python -m ls3dvar.cli.run_analysis`
+`wxldas/ls3dvar/cli/run_analysis.py`, 1017 lines; runnable: `python -m ls3dvar.cli.run_analysis`
 
 One LS-3DVar analysis at the background's valid time: surface stations (T2M, D2M, station pressure, 10 m winds) and MRMS reflectivity pseudo-observations.
 
@@ -2205,7 +2205,7 @@ called by: `tools.inventory:<module>`
 
 ## ls3dvar.tools.refc_compare
 
-`wxldas/ls3dvar/tools/refc_compare.py`, 92 lines; runnable: `python -m ls3dvar.tools.refc_compare`
+`wxldas/ls3dvar/tools/refc_compare.py`, 95 lines; runnable: `python -m ls3dvar.tools.refc_compare`
 
 Compare composite reflectivity (REFC) in an experiment: the MRMS field the analysis fits, the HRRR analysis it is verified against, and the background and analysis of each cycle. Run with
 

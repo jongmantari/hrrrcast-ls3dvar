@@ -142,7 +142,7 @@ the cycle's files. Read by `ls3dvar.cli.run_analysis` (section by section in
 | `ls3dvar.observation_errors` | 1.5 K, 1.5 K, 50 Pa, 2 m/s, 2 m/s | sigma_o per variable |
 | `ls3dvar.obs_qc` | on: network check 3 sigma; buddy 75 km, k 2, at least 2 buddies, at most 20% rejected; error scale asos 1.0, tempest 1.5, grenade 1.0 | |
 | `ls3dvar.observation_filter` | on, innovation thresholds 10 K, 15 K, 300 Pa, 10 m/s, 10 m/s | gross check on O-B |
-| `ls3dvar.pseudo_obs` | on, box 2, REFC error 3 dBZ, floor 0 dBZ | MRMS superobs |
+| `ls3dvar.pseudo_obs` | on, box 2, REFC error 3 dBZ, floor 0 dBZ, `clip_floor: true` | MRMS superobs; the analysis REFC is kept at or above 0 dBZ |
 | `ls3dvar.refc_source` | `mrms`, `${DATA}/mrms/${DOMAIN}`, `refc_t_mean` | |
 | `ls3dvar.insert` | none | overwrite channels with the reference after the solve |
 | `ls3dvar.stop_rel_dj` | `0.005` | stop when J improves less than 0.5% over 5 evaluations |
