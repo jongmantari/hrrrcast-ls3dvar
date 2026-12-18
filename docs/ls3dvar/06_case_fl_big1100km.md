@@ -52,11 +52,11 @@ VERIFY=true
 CONTROL=blocks
 ```
 
-**GPU memory.** Blocks control runs on the 16 GB laptop GPU. The hybrid (`CONTROL=pca`) differentiates
-the HRRRCast decoder on the full 392 x 368 padded grid in every solver step, which does not fit in 16 GB
-(tested 17 Dec 2026: the first analysis stops after about 2 minutes with `out of GPU memory differentiating
-the decoder`, before the minimization). The panhandle grid (267 x 247) fits. The hybrid on this domain
-needs a larger GPU, untested so far.
+**GPU memory.** Both controls run on the 16 GB laptop GPU. The hybrid (`CONTROL=pca`) differentiates
+the HRRRCast decoder on the full 392 x 368 padded grid in every solver step. Without gradient
+checkpointing that does not fit in 16 GB (the analysis stops with `out of GPU memory differentiating the
+decoder`); with it (`decoder_recompute`, on by default for `pca`) it fits, at about 2.3 s per iteration
+instead of about 0.1 s. Section 6 compares the two controls.
 
 The same settings as the slides: blocks control (slide 3: "Results in this talk use the surface blocks
 only"), one station in five held out (slide 4: 209 assimilated, 50 held out at 13 UTC), forecasts of 1
@@ -156,3 +156,29 @@ the held-out rows are the independent check of the analysis: their O-A should be
 O-B, but by less than for the assimilated rows. The same table over all cycles is printed at the end of
 `run.log`. For an experiment run before this was added: `run_cycles results <experiment folder>`
 writes both files.
+
+## 6. Hybrid control: the same case with `CONTROL=pca`
+
+```bash
+DATA_DIR=~/fresh_fl SKIP_PREP=1 CONTROL=pca EXP_NAME=fl_big1100km_20261124_pca ./run.sh case fl_big1100km_20261124
+```
+
+Same inputs, observations and hold-out as the blocks run; the analysis adds the latent part (65 channel
+EOFs, L = 1 latent cell, about 24 km, σ_b = 5) to the same six blocks. Measured on the laptop, 17 Dec
+2026:
+
+| | Blocks | Hybrid |
+|---|---|---|
+| Analysis per cycle | 2.2 min (solve about 4 s) | 3.7 min (solve about 80 s, 33 to 35 iterations) |
+| Cycle | about 9 min | about 10.5 min |
+| Latent increment rms, cycles 1 to 4 | 0 | 0.11, 0.18, 0.33, 0.42 |
+| Held-out T2M O-A, cycles 1 to 4 (K) | 0.83, 1.11, 1.53, 1.64 | 0.82, 1.08, 1.45, 1.58 |
+| T2M O-F rms at 15 UTC, forecast leads 1, 2, 3 h (K) | 2.36, 2.66, 2.47 | 2.21, 2.52, 2.37 |
+| Held-out D2M, PS, U10, V10 O-A, each cycle | (reference) | within 2% of blocks (PS at 14 UTC 1.9% lower, the rest within 0.5%) |
+
+The latent part improves T2M in every cycle, and the gain carries into the forecasts; the other
+variables are the same as with blocks only. TMP850, which only the latent part can change, moves by less
+than 0.1%. With these settings the blocks fit most of the surface observations, and the latent increment
+stays small (it grows as the cycles go on). Larger σ_b or L, or the latent part without blocks, would
+show what the decoder's coupling between variables and levels adds.
+
