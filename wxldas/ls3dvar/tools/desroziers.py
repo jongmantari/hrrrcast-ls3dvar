@@ -8,13 +8,13 @@ With d_b = y - H(x_b) (ombg) and d_a = y - H(x_a) (oman), for the ASSIMILATED ob
 
     sigma_o^2  ~  E[ d_a  d_b ]               observation error the data imply
     sigma_b^2  ~  E[ (d_b - d_a) d_b ]        background error in observation space (H B H^T)
-    E[ d_b^2 ] ~  sigma_b^2 + sigma_o^2       innovation consistency
-
-(products of de-biased departures). Compare sigma_o with the error the analysis used (EffectiveError),
+(products of de-biased departures; the two add up to E[d_b^2] exactly, so they split the innovation
+variance between background and observation errors and are no check on it). Compare sigma_o with the error the analysis used (EffectiveError),
 and sigma_b with what B gives at the stations: for blocks the block sigma (T2M 0.4 K, ...); for the hybrid
 the block sigma plus what the latent part adds. Ratios far from 1 say which side to retune. The held-out
-stations, never assimilated, give an independent check: their E[d_b^2] should be close to
-sigma_b^2 + sigma_o^2 from the assimilated ones.
+stations, never assimilated, are the independent check: with cycling, the background at assimilated
+stations already holds the previous analyses' fit to them, so their innovations are smaller; a held-out
+innovation rms well above innov_rms says sigma_b is underestimated.
 
 The estimates are exact only when the analysis already uses the true B and R; with wrong ones they point
 in the right direction, and repeating run -> diagnose -> retune converges. They need a few hundred
@@ -50,7 +50,6 @@ def desroziers(df):
                          ratio_o=(np.sqrt(so2) / used) if so2 > 0 and used > 0 else np.nan,
                          sigma_b_est=np.sqrt(sb2) if sb2 > 0 else np.nan,
                          innov_rms=float(np.sqrt(np.mean(db * db))),
-                         predicted=float(np.sqrt(max(so2, 0) + max(sb2, 0))),
                          heldout_n=len(h),
                          heldout_innov_rms=float(np.sqrt(np.mean(hb * hb))) if len(hb) else np.nan))
     return pd.DataFrame(rows)
@@ -67,10 +66,10 @@ def main():
     df = pd.read_csv(p)
     pd.set_option("display.width", 200)
     fmt = {c: "{:.3f}".format for c in ("sigma_o_used", "sigma_o_est", "ratio_o", "sigma_b_est", "innov_rms",
-                                        "predicted", "heldout_innov_rms")}
+                                        "heldout_innov_rms")}
     print(f"Desroziers diagnostics, assimilated observations, {p}")
-    print("sigma_o_est^2 = E[d_a d_b]   sigma_b_est^2 = E[(d_b - d_a) d_b]   predicted = sqrt(sum): compare with "
-          "innov_rms and heldout_innov_rms\n")
+    print("sigma_o_est^2 = E[d_a d_b]   sigma_b_est^2 = E[(d_b - d_a) d_b]   (they sum to innov_rms^2); "
+          "heldout_innov_rms is the independent check\n")
     print(desroziers(df).to_string(index=False, formatters=fmt))
     if a.by_cycle and "cycle" in df.columns:
         for cyc, g in df.groupby("cycle"):

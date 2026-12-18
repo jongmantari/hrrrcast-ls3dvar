@@ -27,6 +27,9 @@ services:
       BLOCKS: ${BLOCKS:-}
       REFC_BOUND: ${REFC_BOUND:-}
       CLIP_FLOOR: ${CLIP_FLOOR:-}
+      OBS_ERRORS: ${OBS_ERRORS:-}
+      BLOCK_SIGMAS: ${BLOCK_SIGMAS:-}
+      REFC_ERR: ${REFC_ERR:-}
       EOF_FILE: ${EOF_FILE:-}
       EOF_SAVE: ${EOF_SAVE:-}
       LATENT_SEA_WEIGHT: ${LATENT_SEA_WEIGHT:-}

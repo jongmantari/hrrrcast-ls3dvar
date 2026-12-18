@@ -53,7 +53,7 @@ functions of the package (see the script for what is and isn't resolved).
 - [ls3dvar.tests.test_encode_decode_roundtrip](#ls3dvarteststest_encode_decode_roundtrip) (385 lines)
 - [ls3dvar.tools](#ls3dvartools) (2 lines)
 - [ls3dvar.tools.bench_analysis](#ls3dvartoolsbench_analysis) (138 lines)
-- [ls3dvar.tools.desroziers](#ls3dvartoolsdesroziers) (83 lines)
+- [ls3dvar.tools.desroziers](#ls3dvartoolsdesroziers) (82 lines)
 - [ls3dvar.tools.det_runner](#ls3dvartoolsdet_runner) (56 lines)
 - [ls3dvar.tools.gate](#ls3dvartoolsgate) (549 lines)
 - [ls3dvar.tools.inventory](#ls3dvartoolsinventory) (191 lines)
@@ -2087,7 +2087,7 @@ called by: `tools.bench_analysis:<module>`
 
 ## ls3dvar.tools.desroziers
 
-`wxldas/ls3dvar/tools/desroziers.py`, 83 lines; runnable: `python -m ls3dvar.tools.desroziers`
+`wxldas/ls3dvar/tools/desroziers.py`, 82 lines; runnable: `python -m ls3dvar.tools.desroziers`
 
 Desroziers diagnostics from an experiment's observation diagnostics (obs_diag_all.csv). Run with
 
@@ -2099,7 +2099,7 @@ called by: `tools.desroziers:main`
 
 ### `main()`
 
-line 59. Print the Desroziers table for the experiment (all cycles, or one table per cycle).
+line 58. Print the Desroziers table for the experiment (all cycles, or one table per cycle).
 
 calls: `tools.desroziers:desroziers`
 

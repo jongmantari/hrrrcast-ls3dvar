@@ -39,6 +39,7 @@ Analysis control vector (env, rendered into `run/config/analysis.template.yaml`)
 | `BLOCKS` | `default` | `none` with `CONTROL=pca`: the latent part alone, no surface blocks |
 | `REFC_BOUND` | `off` | REFC >= 0 dBZ as a penalty in the cost function, sigma in dBZ (e.g. `1`) |
 | `CLIP_FLOOR` | `true` | raise analysis REFC below 0 dBZ to 0 after the solve |
+| `OBS_ERRORS`, `BLOCK_SIGMAS`, `REFC_ERR` | template | observation errors, block sigmas and the REFC pseudo-obs error without editing the template (docs/ls3dvar/04_cycling.md) |
 | `SIGMA_B` | `5.0` | latent scale: B_z^1/2 = sigma_b E Lambda^1/2 G_L (pca only). On fl_panhandle 2026-11-24, 3/5/10 were tried: larger helps T2M over land, hurts T2M over sea; 5 was never worse than blocks |
 | `NMODES` | `65` | channel EOFs kept, of 256 latent channels |
 | `CORR_LENGTH` | `1.0` | latent Gaussian length, latent cells (1 cell = 8 model cells = 24 km) |

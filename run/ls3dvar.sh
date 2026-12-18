@@ -19,6 +19,8 @@
 # Analysis: CONTROL=blocks (default; surface state blocks) | pca (hybrid: latent EOF B + blocks)
 #           BLOCKS=default | none (with CONTROL=pca: the latent part alone)
 #           REFC_BOUND=off | sigma dBZ (REFC >= 0 as a penalty in J)   CLIP_FLOOR=true | false
+#           OBS_ERRORS="t2m=1.1,d2m=0.8,ps=42,u10=1,v10=1"  BLOCK_SIGMAS="T2M=0.6,D2M=0.7,PRES=35,U10=0.8,V10=0.8"
+#           REFC_ERR=3 (REFC pseudo-obs error, dBZ)   (defaults: run/config/analysis.template.yaml)
 set -euo pipefail
 
 # ---- where things are: container defaults, or worked out from this script's checkout -------------------
@@ -125,6 +127,60 @@ hours() {  # START END -> list of YYYY-MM-DDTHH
   while (( t <= e )); do date -u -d "@$t" +%Y-%m-%dT%H; t=$((t+3600)); done
 }
 
+tune() {  # tune CONFIG: apply OBS_ERRORS, BLOCK_SIGMAS, REFC_ERR to a rendered analysis config (comments kept)
+  python - "$1" <<'PY3'
+import os, re, sys
+path = sys.argv[1]
+lines = open(path).read().split("\n")
+alias = {"t2m": "airTemperatureAt2M", "d2m": "dewPointTemperatureAt2M", "ps": "stationPressure",
+         "u10": "windEastwardAt10M", "v10": "windNorthwardAt10M"}
+def pairs(env):
+    out = {}
+    for item in filter(None, os.environ.get(env, "").replace(" ", "").split(",")):
+        k, _, v = item.partition("=")
+        try:
+            out[k] = float(v)
+        except ValueError:
+            sys.exit(f"{env}: '{item}' is not NAME=number")
+    return out
+def section(head):
+    i = lines.index(head)
+    j = i + 1
+    while j < len(lines) and (lines[j].startswith(" " * (len(head) - len(head.lstrip()) + 2)) or not lines[j].strip()):
+        j += 1
+    return i + 1, j
+done = []
+oe = pairs("OBS_ERRORS")
+if oe:
+    a, b = section("  observation_errors:")
+    for k, v in oe.items():
+        name = alias.get(k.lower(), k)
+        hit = [n for n in range(a, b) if lines[n].strip().startswith(name + ":")]
+        if not hit:
+            sys.exit(f"OBS_ERRORS: unknown '{k}' (use t2m, d2m, ps, u10, v10)")
+        lines[hit[0]] = f"    {name}: {v:g}"
+        done.append(f"sigma_o {name}={v:g}")
+for k, v in pairs("BLOCK_SIGMAS").items():
+    pat = re.compile(r"^(  - \{var: " + re.escape(k.upper()) + r",\s*sigma: )[-0-9.eE+]+")
+    hit = [n for n, l in enumerate(lines) if pat.match(l)]
+    if not hit:
+        sys.exit(f"BLOCK_SIGMAS: no block '{k}' (T2M, D2M, PRES, U10, V10, REFC)")
+    lines[hit[0]] = pat.sub(lambda m: f"{m.group(1)}{v:g}", lines[hit[0]])
+    done.append(f"block {k.upper()} sigma={v:g}")
+refc = os.environ.get("REFC_ERR", "").strip()
+if refc:
+    pat = re.compile(r"^(    - \{var: REFC, error: )[-0-9.eE+]+")
+    hit = [n for n, l in enumerate(lines) if pat.match(l)]
+    if not hit:
+        sys.exit("REFC_ERR: no REFC pseudo-obs channel in the config")
+    lines[hit[0]] = pat.sub(lambda m: f"{m.group(1)}{float(refc):g}", lines[hit[0]])
+    done.append(f"REFC pseudo-obs error={float(refc):g}")
+open(path, "w").write("\n".join(lines))
+if done:
+    print("tuned      : " + ", ".join(done))
+PY3
+}
+
 render() {  # render TEMPLATE OUT: fill ${UPPER_CASE} from env; ${lower} left for the tools
   python - "$1" "$2" <<'PY2'
 import os, re, sys
@@ -229,6 +285,7 @@ do_cycle() {
   local cd=$RUN_BASE/config; mkdir -p "$cd"
   export ANALYSIS_CONFIG=$cd/analysis_${EXP_NAME}.yaml
   render "$REPO/run/config/analysis.template.yaml" "$ANALYSIS_CONFIG"
+  tune "$ANALYSIS_CONFIG"           # OBS_ERRORS, BLOCK_SIGMAS, REFC_ERR (before BLOCKS=none empties the list)
   if [[ $BLOCKS == none ]]; then   # latent only: empty the block list
     sed -i -e '/^  blocks:$/,/^  [a-z_]*:/{/^  - {var:/d}' -e 's/^  blocks:$/  blocks: []/' "$ANALYSIS_CONFIG"
   fi
