@@ -36,6 +36,7 @@ Analysis control vector (env, rendered into `run/config/analysis.template.yaml`)
 | variable | default | meaning |
 |---|---|---|
 | `CONTROL` | `blocks` | `blocks`: surface state blocks only (the Nov 2026 results). `pca` (alias `hybrid`): structured latent B plus the same blocks, one cost function |
+| `BLOCKS` | `default` | `none` with `CONTROL=pca`: the latent part alone, no surface blocks |
 | `SIGMA_B` | `5.0` | latent scale: B_z^1/2 = sigma_b E Lambda^1/2 G_L (pca only). On fl_panhandle 2026-11-24, 3/5/10 were tried: larger helps T2M over land, hurts T2M over sea; 5 was never worse than blocks |
 | `NMODES` | `65` | channel EOFs kept, of 256 latent channels |
 | `CORR_LENGTH` | `1.0` | latent Gaussian length, latent cells (1 cell = 8 model cells = 24 km) |

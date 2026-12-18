@@ -223,6 +223,7 @@ The environment variables that change a run (pass them before `./run.sh`):
 | `SKIP_PREP` | unset | `1`: don't stage inputs, use what's in the data folder |
 | `ASOS_SKIP_SYNC` | unset | `1`: don't refresh the IEM mirror |
 | `CONTROL` | `blocks` | `blocks` or `pca` (hybrid) |
+| `BLOCKS` | `default` | `default`: the six surface blocks of `run/config/analysis.template.yaml`; `none` (with `CONTROL=pca`): the latent part alone |
 | `SIGMA_B` | `5.0` | hybrid latent scale |
 | `NMODES` | `65` | hybrid: channel EOFs kept, of 256 |
 | `CORR_LENGTH` | `1.0` | hybrid: latent correlation length, latent cells (24 km) |

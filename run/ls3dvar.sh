@@ -17,6 +17,7 @@
 #   shell | <any command>
 # Times: YYYY-MM-DDTHH (UTC). END defaults to START.
 # Analysis: CONTROL=blocks (default; surface state blocks) | pca (hybrid: latent EOF B + blocks)
+#           BLOCKS=default | none (with CONTROL=pca: the latent part alone)
 set -euo pipefail
 
 # ---- where things are: container defaults, or worked out from this script's checkout -------------------
@@ -103,6 +104,12 @@ export CONTROL CONTROL_VECTOR
 export SIGMA_B=${SIGMA_B:-5.0} NMODES=${NMODES:-65} CORR_LENGTH=${CORR_LENGTH:-1.0}
 export LATENT_SEA_WEIGHT=${LATENT_SEA_WEIGHT:-1.0} LATENT_TAPER=${LATENT_TAPER:-10}
 export EOF_FILE=${EOF_FILE:-null} EOF_SAVE=${EOF_SAVE:-null}
+case ${BLOCKS:=default} in   # default: the six surface blocks of analysis.template.yaml; none: latent only
+  default) ;;
+  none) [[ $CONTROL == pca ]] || { echo "BLOCKS=none needs CONTROL=pca (latent only)" >&2; exit 2; } ;;
+  *) echo "BLOCKS=$BLOCKS: use default or none" >&2; exit 2 ;;
+esac
+export BLOCKS
 
 hours() {  # START END -> list of YYYY-MM-DDTHH
   local t; t=$(date -u -d "${1/T/ } UTC" +%s); local e; e=$(date -u -d "${2/T/ } UTC" +%s)
@@ -213,8 +220,11 @@ do_cycle() {
   local cd=$RUN_BASE/config; mkdir -p "$cd"
   export ANALYSIS_CONFIG=$cd/analysis_${EXP_NAME}.yaml
   render "$REPO/run/config/analysis.template.yaml" "$ANALYSIS_CONFIG"
+  if [[ $BLOCKS == none ]]; then   # latent only: empty the block list
+    sed -i -e '/^  blocks:$/,/^  [a-z_]*:/{/^  - {var:/d}' -e 's/^  blocks:$/  blocks: []/' "$ANALYSIS_CONFIG"
+  fi
   render "$REPO/run/config/experiment.template.yaml" "$cd/experiment_$EXP_NAME.yaml"
-  local ctl=$CONTROL; [[ $CONTROL == pca ]] && ctl="pca (hybrid) nmodes=$NMODES L=$CORR_LENGTH sigma_b=$SIGMA_B sea_weight=$LATENT_SEA_WEIGHT eof_file=$EOF_FILE"
+  local ctl=$CONTROL; [[ $CONTROL == pca ]] && ctl="pca ($([[ $BLOCKS == none ]] && echo "latent only" || echo hybrid)) nmodes=$NMODES L=$CORR_LENGTH sigma_b=$SIGMA_B sea_weight=$LATENT_SEA_WEIGHT eof_file=$EOF_FILE"
   step "5/5 cycling" "LS-3DVar, $1 .. $2 ($(nhours "$1" "$2") cycles): background, analysis, forecasts ($LEADS h), verification" \
        "python -m ls3dvar.cli.run_cycles -> $DATA/experiments/$DOMAIN/$EXP_NAME (log: run.log there)"
   echo "[cycle] $EXP_NAME  control=$ctl  obs=$OBS_TYPES  leads=$LEADS  holdout=$HOLDOUT  -> $DATA/experiments/$DOMAIN/$EXP_NAME"

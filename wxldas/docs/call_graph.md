@@ -21,7 +21,7 @@ programs, then the analysis, the observations and the HRRRCast model.
 ```mermaid
 flowchart TB
   tests["tests/ (4 modules)"]
-  tools["tools/ (4 modules)"]
+  tools["tools/ (5 modules)"]
   cli["cli/ (7 modules)"]
   workflow["workflow/ (2 modules)"]
   analysis["analysis/ (4 modules)"]
@@ -31,6 +31,7 @@ flowchart TB
   tests -->|1| analysis
   tests -->|7| hrrrcast
   tests -->|1| paths
+  tools -->|1| hrrrcast
   tools -->|1| paths
   cli -->|3| workflow
   cli -->|4| analysis
@@ -89,9 +90,12 @@ flowchart LR
     ls3dvar_tools_det_runner["det_runner"]
     ls3dvar_tools_gate["gate"]
     ls3dvar_tools_inventory["inventory"]
+    ls3dvar_tools_refc_compare["refc_compare"]
   end
+  ext_hrrrcast[["hrrrcast/"]]
   ext_paths[["paths.py"]]
   ls3dvar_tools_bench_analysis -.-> ext_paths
+  ls3dvar_tools_refc_compare -.-> ext_hrrrcast
 ```
 
 | Module | What it does | Docs |
@@ -100,6 +104,7 @@ flowchart LR
 | `det_runner` | Deterministic runner: runs a module as python -m would, with TensorFlow's nearest-neighbour upsampling swapped for an exact equivalent whose gradient is deterministic. | [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsdet_runner) |
 | `gate` | Safety gate for the incremental LS-3DVar cleanup. | [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsgate) |
 | `inventory` | Read-only inventory of the mantari package for the LS-3DVar cleanup. | [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsinventory) |
+| `refc_compare` | Compare composite reflectivity (REFC) in an experiment: the MRMS field the analysis fits, the HRRR analysis it is verified against, and the background and analysis of ... | [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsrefc_compare) |
 
 ### cli/
 
@@ -264,6 +269,7 @@ arrows go to other packages. The full list, module by module:
 | `tools.det_runner` | (none) |
 | `tools.gate` | (none) |
 | `tools.inventory` | (none) |
+| `tools.refc_compare` | `hrrrcast.channels` |
 | `cli.large_scale_blend` | `hrrrcast.channels`, `paths` |
 | `cli.make_forecast_background` | `hrrrcast.time_features`, `obs.operators`, `paths` |
 | `cli.pool_station_reports` | (none) |

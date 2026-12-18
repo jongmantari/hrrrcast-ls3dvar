@@ -24,6 +24,7 @@ services:
       SIGMA_B: ${SIGMA_B:-}
       NMODES: ${NMODES:-}
       CORR_LENGTH: ${CORR_LENGTH:-}
+      BLOCKS: ${BLOCKS:-}
       EOF_FILE: ${EOF_FILE:-}
       EOF_SAVE: ${EOF_SAVE:-}
       LATENT_SEA_WEIGHT: ${LATENT_SEA_WEIGHT:-}
