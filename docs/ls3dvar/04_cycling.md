@@ -109,6 +109,15 @@ analysis.npz`, log `analysis.log`. In order, it:
 4. builds B (blocks, or hybrid PCA + blocks) and minimizes the cost function with L-BFGS,
 5. writes the analysis, diagnostics and the per-observation O-B / O-A file.
 
+Two tools read a finished experiment (no GPU, any environment with the package):
+
+- `python -m ls3dvar.tools.desroziers <exp>`: Desroziers diagnostics from `obs_diag_all.csv`, per
+  variable: the observation and background errors the departures imply ($`\sigma_o^2\approx E[d_a d_b]`$,
+  $`\sigma_b^2\approx E[(d_b-d_a)d_b]`$) next to the observation error used, and the held-out stations
+  as a check. For tuning the block sigmas, sigma_b and the observation errors.
+- `python -m ls3dvar.tools.refc_compare --data <DATA_DIR> --domain <domain> --exp <name> --models <models>`:
+  REFC of MRMS, the HRRR analysis, background and analysis per cycle (page 06, section 7).
+
 What to look for in the log, in order:
 
 ```

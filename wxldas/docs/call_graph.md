@@ -21,7 +21,7 @@ programs, then the analysis, the observations and the HRRRCast model.
 ```mermaid
 flowchart TB
   tests["tests/ (5 modules)"]
-  tools["tools/ (5 modules)"]
+  tools["tools/ (6 modules)"]
   cli["cli/ (7 modules)"]
   workflow["workflow/ (2 modules)"]
   analysis["analysis/ (4 modules)"]
@@ -93,6 +93,7 @@ flowchart LR
 flowchart LR
   subgraph tools_pkg["tools/"]
     ls3dvar_tools_bench_analysis["bench_analysis"]
+    ls3dvar_tools_desroziers["desroziers"]
     ls3dvar_tools_det_runner["det_runner"]
     ls3dvar_tools_gate["gate"]
     ls3dvar_tools_inventory["inventory"]
@@ -107,6 +108,7 @@ flowchart LR
 | Module | What it does | Docs |
 |---|---|---|
 | `bench_analysis` | Where does the analysis time go? Runs a few L-BFGS evaluations of ONE cycle's analysis under several variants and reports setup time and seconds per evaluation. | [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsbench_analysis) |
+| `desroziers` | Desroziers diagnostics from an experiment's observation diagnostics (obs_diag_all.csv). | [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsdesroziers) |
 | `det_runner` | Deterministic runner: runs a module as python -m would, with TensorFlow's nearest-neighbour upsampling swapped for an exact equivalent whose gradient is deterministic. | [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsdet_runner) |
 | `gate` | Safety gate for the incremental LS-3DVar cleanup. | [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsgate) |
 | `inventory` | Read-only inventory of the mantari package for the LS-3DVar cleanup. | [guide](tools_tests.md#tools) · [API](api_reference.md#ls3dvartoolsinventory) |
@@ -275,6 +277,7 @@ arrows go to other packages. The full list, module by module:
 | `tests.test_decoder_recompute` | `hrrrcast.decoder` |
 | `tests.test_encode_decode_roundtrip` | `hrrrcast.decoder_numpy`, `hrrrcast.encoder`, `hrrrcast.tail`, `tests.test_decode_parity` |
 | `tools.bench_analysis` | `paths` |
+| `tools.desroziers` | (none) |
 | `tools.det_runner` | (none) |
 | `tools.gate` | (none) |
 | `tools.inventory` | (none) |
