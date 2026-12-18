@@ -237,7 +237,7 @@ The environment variables that change a run (pass them before `./run.sh`):
 | `BLOCKS` | `default` | `default`: the six surface blocks of `run/config/analysis.template.yaml`; `none` (with `CONTROL=pca`): the latent part alone |
 | `REFC_BOUND` | `off` | REFC >= 0 dBZ inside the minimization, as a penalty with this $`\sigma`$ in dBZ. Tested on fl_big1100km with `1`: worse (page 06, section 7); keep `off` |
 | `CLIP_FLOOR` | `true` | after the solve, raise REFC below 0 dBZ to 0 |
-| `OBS_ERRORS` | template | observation errors, e.g. `"t2m=1.1,d2m=0.8,ps=42,u10=1.0,v10=1.0"` (K, K, Pa, m/s); template 1.5, 1.5, 50, 2, 2 |
+| `OBS_ERRORS` | template | observation errors, e.g. `"t2m=1.1,d2m=0.8,ps=42,u10=1.0,v10=1.0"` (K, K, Pa, m/s); template 1.5, 1.5, 50, 2, 2. The QC tests use their own fixed scale (`obs_qc.sigma`, same defaults), so this changes the weights, not which stations are rejected |
 | `BLOCK_SIGMAS` | template | block sigmas, e.g. `"T2M=0.6,D2M=0.7,PRES=35,U10=0.8,V10=0.8"`; template 0.4, 1.2, 40, 1.5, 1.5, REFC 15 |
 | `REFC_ERR` | `3` | REFC pseudo-obs error, dBZ (larger: less weight on radar) |
 | `SIGMA_B` | `5.0` | hybrid latent scale |

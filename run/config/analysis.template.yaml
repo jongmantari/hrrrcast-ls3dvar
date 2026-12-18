@@ -71,6 +71,9 @@ ls3dvar:
     network_check: {k: 3.0}
     buddy: {radius_km: 75.0, min_buddies: 2, k: 2.0, max_reject_fraction: 0.2}
     error_scale: {asos: 1.0, tempest: 1.5, grenade: 1.0}
+    # scale of the network and buddy tests, fixed so OBS_ERRORS does not change which stations are rejected
+    sigma: {airTemperatureAt2M: 1.5, dewPointTemperatureAt2M: 1.5, stationPressure: 50.0,
+            windEastwardAt10M: 2.0, windNorthwardAt10M: 2.0}
   observation_filter:
     enabled: true
     type: innovation

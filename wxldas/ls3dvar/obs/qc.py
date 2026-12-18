@@ -24,6 +24,9 @@ ls3dvar:
       networks: {}                       # e.g. {dewPointTemperatureAt2M: [tempest]}
     network_check: {k: 3.0}
     buddy: {radius_km: 50.0, min_buddies: 2, k: 2.5, max_reject_fraction: 0.2}
+    sigma: {airTemperatureAt2M: 1.5, ...} # scale of the network and buddy tests per variable; default: the
+                                         # observation error. Set it so retuning observation_errors does
+                                         # not change the QC.
     error_scale:                         # network -> scale  or  network -> {variable: scale}
       asos: 1.0
       tempest: 1.5
@@ -65,6 +68,9 @@ class ObsQC:
                           k=float(b.get("k", 2.5)),
                           max_frac=float(b.get("max_reject_fraction", 0.2))) if b else None
         self.err_scale = q.get("error_scale") or {}
+        # QC scale per variable, fixed apart from the observation errors the analysis uses (OBS_ERRORS), so
+        # retuning sigma_o does not change which observations are rejected
+        self.qc_sigma = {k: float(v) for k, v in (q.get("sigma") or {}).items()}
         self.rejected = []                       # rows for the station report
 
     # ------------------------------------------------------------------
@@ -96,6 +102,7 @@ class ObsQC:
         if not self.enabled or n == 0:
             return obs_list
         innov = np.asarray(innov, float)
+        sigma = self.qc_sigma.get(var, sigma)   # obs_qc.sigma when set, else the observation error
         sig = self.sigmas(var, obs_list, sigma).astype(float)
         keep = np.ones(n, bool)
         reason = [""] * n

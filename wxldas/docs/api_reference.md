@@ -41,7 +41,7 @@ functions of the package (see the script for what is and isn't resolved).
 - [ls3dvar.obs.ioda](#ls3dvarobsioda) (266 lines)
 - [ls3dvar.obs.operators](#ls3dvarobsoperators) (333 lines)
 - [ls3dvar.obs.pipeline](#ls3dvarobspipeline) (66 lines)
-- [ls3dvar.obs.qc](#ls3dvarobsqc) (164 lines)
+- [ls3dvar.obs.qc](#ls3dvarobsqc) (171 lines)
 - [ls3dvar.obs.time_window](#ls3dvarobstime_window) (84 lines)
 - [ls3dvar.obs.types](#ls3dvarobstypes) (128 lines)
 - [ls3dvar.paths](#ls3dvarpaths) (25 lines)
@@ -1589,35 +1589,35 @@ called by: `cli.run_analysis:main`
 
 ## ls3dvar.obs.qc
 
-`wxldas/ls3dvar/obs/qc.py`, 164 lines
+`wxldas/ls3dvar/obs/qc.py`, 171 lines
 
 Tighter observation QC for LS-3DVar, applied after the background check (ObservationFilter). All tests use the O-B innovations d = H(x_b) - y.
 
 ### `_hav_km(lat1, lon1, lat2, lon2)`
 
-line 39. Great-circle (haversine) distance in km.
+line 42. Great-circle (haversine) distance in km.
 
 called by: `obs.qc:ObsQC.apply`
 
 ### class `ObsQC`
 
-line 48. Blacklist, network check, buddy check and error scaling on innovations against x_b, configured by ls3dvar.obs_qc (see the module docstring).
+line 51. Blacklist, network check, buddy check and error scaling on innovations against x_b, configured by ls3dvar.obs_qc (see the module docstring).
 
 #### `ObsQC.__init__(self, cfg)`
 
-line 54. Read the ls3dvar.obs_qc block: blacklist, network check k, buddy settings, error scales.
+line 57. Read the ls3dvar.obs_qc block: blacklist, network check k, buddy settings, error scales.
 
 called by: `cli.run_analysis:main`, `cli.verify_state:main`
 
 #### `ObsQC.scale(self, var, source)`
 
-line 71. Error multiplier of a network, optionally per variable (1 when not configured).
+line 77. Error multiplier of a network, optionally per variable (1 when not configured).
 
 called by: `obs.qc:ObsQC.sigmas`
 
 #### `ObsQC.sigmas(self, var, obs_list, sigma)`
 
-line 78. sigma_o of each observation after the network scaling.
+line 84. sigma_o of each observation after the network scaling.
 
 calls: `obs.qc:ObsQC.scale`
 
@@ -1625,11 +1625,11 @@ called by: `cli.run_analysis:main`, `obs.qc:ObsQC.apply`
 
 #### `ObsQC.network_summary(var, obs_list, innov)`
 
-line 84. Print count, mean and rms of O-B per network for one variable.
+line 90. Print count, mean and rms of O-B per network for one variable.
 
 #### `ObsQC.apply(self, var, obs_list, innov, sigma)`
 
-line 93. returns kept obs list; prints and records rejections
+line 99. returns kept obs list; prints and records rejections
 
 calls: `obs.qc:ObsQC.sigmas`, `obs.qc:_hav_km`
 
