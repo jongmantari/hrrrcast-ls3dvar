@@ -136,6 +136,7 @@ the case's `DOMAIN` always wins over the environment.
 | `EXP_NAME` | command line (default `CASE_CONTROL`) | `experiment.name` | `run_cycles` |
 | `CONTROL` | command line (default `blocks`) | `ls3dvar.control_vector` (`blocks` or `pca`) | `run_analysis` |
 | `BLOCKS` | command line (default `default`) | `ls3dvar.blocks` emptied when `none` (latent only, `CONTROL=pca`) | `run_analysis` |
+| `REFC_BOUND`, `CLIP_FLOOR` | command line (defaults `off`, `true`) | `ls3dvar.constraints`, `ls3dvar.pseudo_obs.clip_floor` | `run_analysis` |
 | `SIGMA_B`, `NMODES`, `CORR_LENGTH`, `EOF_FILE`, `EOF_SAVE`, `LATENT_SEA_WEIGHT`, `LATENT_TAPER` | command line (defaults in `run/ls3dvar.sh`) | `ls3dvar.sigma_b`, `nmodes`, `corr_length`, `eof_file`, `eof_save`, `latent_sea_weight`, `latent_taper` | `run_analysis` (`analysis.bmatrix`) |
 | `HOLDOUT` | case file | `observations.holdout_stations` (experiment) and `ls3dvar.holdout_stations` (analysis) | `run_cycles`, `run_analysis`, `verify_state` |
 | `LEADS` | case file | `forecast.leads` | `run_cycles` (forecasts, verification) |

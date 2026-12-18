@@ -312,3 +312,21 @@ def make_superob_operator(channel, mean, std, box, floor=None, leak=0.2):
         return gather_points(p, obs_y, obs_x)
 
     return operator
+
+
+def make_bound_operator(channel, mean, std, lower):
+    """
+    Penalty operator for a lower bound on one state channel: op(x, iy, ix) = max(0, lower - f) over every
+    grid cell, f = x[..., channel] * std + mean in physical units (iy, ix ignored). Used with y = 0 and an
+    error sigma, it adds 1/2 sum (max(0, lower - f) / sigma)^2 to J: zero where the bound holds, growing
+    with the violation. This keeps the solver from creating values the data never have (REFC < 0 dBZ),
+    instead of only clipping them after the solve.
+    """
+    channel, mean, std, lower = int(channel), float(mean), float(std), float(lower)
+
+    def operator(forecast, obs_y=None, obs_x=None):
+        f = forecast[..., channel] * std + mean
+        return tf.reshape(tf.nn.relu(lower - f), [-1])
+
+    return operator
+

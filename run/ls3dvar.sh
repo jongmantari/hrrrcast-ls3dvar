@@ -18,6 +18,7 @@
 # Times: YYYY-MM-DDTHH (UTC). END defaults to START.
 # Analysis: CONTROL=blocks (default; surface state blocks) | pca (hybrid: latent EOF B + blocks)
 #           BLOCKS=default | none (with CONTROL=pca: the latent part alone)
+#           REFC_BOUND=off | sigma dBZ (REFC >= 0 as a penalty in J)   CLIP_FLOOR=true | false
 set -euo pipefail
 
 # ---- where things are: container defaults, or worked out from this script's checkout -------------------
@@ -110,6 +111,14 @@ case ${BLOCKS:=default} in   # default: the six surface blocks of analysis.templ
   *) echo "BLOCKS=$BLOCKS: use default or none" >&2; exit 2 ;;
 esac
 export BLOCKS
+# REFC >= 0 dBZ: REFC_BOUND = penalty sigma in dBZ (constrained minimization) or off; CLIP_FLOOR clips after
+case ${REFC_BOUND:=off} in
+  off) CONSTRAINTS="[]" ;;
+  *[!0-9.]*|'') echo "REFC_BOUND=$REFC_BOUND: a sigma in dBZ (e.g. 1) or off" >&2; exit 2 ;;
+  *) CONSTRAINTS="[{var: REFC, min: 0.0, sigma: $REFC_BOUND}]" ;;
+esac
+case ${CLIP_FLOOR:=true} in true|false) ;; *) echo "CLIP_FLOOR=$CLIP_FLOOR: true or false" >&2; exit 2 ;; esac
+export REFC_BOUND CONSTRAINTS CLIP_FLOOR
 
 hours() {  # START END -> list of YYYY-MM-DDTHH
   local t; t=$(date -u -d "${1/T/ } UTC" +%s); local e; e=$(date -u -d "${2/T/ } UTC" +%s)

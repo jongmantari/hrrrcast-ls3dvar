@@ -102,7 +102,7 @@ from ls3dvar.obs.qc import ObsQC  # noqa: E402
 from ls3dvar.obs.holdout import parse_spec, is_heldout  # noqa: E402
 from ls3dvar.obs.operators import make_lapse_operator, lapse_settings  # noqa: E402
 from ls3dvar.obs.operators import make_wind_operator, make_channel_operator  # noqa: E402
-from ls3dvar.obs.operators import make_superob_operator, superob_boxes  # noqa: E402
+from ls3dvar.obs.operators import make_bound_operator, make_superob_operator, superob_boxes  # noqa: E402
 from ls3dvar.hrrrcast.channels import (  # noqa: E402
     channel_names, resolve_name, ChannelStats, grid_rotation, unit_of,
 )
@@ -744,6 +744,18 @@ def main():
             if not any(resolve_name(names, b[0]) == nm for b in block_specs):
                 print(f"  NOTE: no --block on {nm}: only the latent part can move it (weak for REFC)")
         train.update(pseudo)
+    bounds = {}                                   # bound constraints as penalty terms in J (not in train)
+    for spec in (cfg.get("ls3dvar", {}) or {}).get("constraints") or []:
+        nm = resolve_name(names, spec["var"])
+        ch = names.index(nm)
+        mu, sd = stats.get(nm)
+        lo, sg = float(spec["min"]), float(spec.get("sigma", 1.0))
+        n_cells = int(np.prod(x_b.shape[1:3]))
+        bounds[f"bound_{nm}"] = dict(op=make_bound_operator(ch, mu, sd, lo), y=tf.zeros([n_cells], tf.float32),
+                                     s=tf.constant(np.full(n_cells, sg, np.float32)),
+                                     iy=None, ix=None, n=n_cells, bound=True)
+        print(f"  CONSTRAINT {nm} >= {lo:g} {unit_of(nm)}: penalty 1/2 sum (max(0, {lo:g} - x) / {sg:g})^2 "
+              f"over all {n_cells} cells (J{'bound_' + nm} in the log)")
     for name in ins_names:
         nm = resolve_name(names, name)
         inserts.append((nm, names.index(nm)))
@@ -837,7 +849,7 @@ def main():
                 stops.update(stop_reduction=args.stop_reduction, j_ref=j_ref)
             ctrl_a, result, inner = solver.solve(
                 latent_background=ctrl_b, latent_first_guess=first_guess, state=state,
-                groups=train, sigma_b=ctrl_sigma, max_iters=args.maxiter, **stops,
+                groups={**train, **bounds}, sigma_b=ctrl_sigma, max_iters=args.maxiter, **stops,
             )
             if j_ref is None and inner:
                 j_ref = inner[0]["J"]
@@ -860,6 +872,14 @@ def main():
                 x_a[0, ..., ch_] = np.where(np.isfinite(new_),
                                             (1.0 - ins_w) * x_a[0, ..., ch_] + ins_w * np.nan_to_num(new_),
                                             x_a[0, ..., ch_])
+        for b_ in bounds:
+            nm_ = b_[len("bound_"):]
+            mu_, sd_ = stats.get(nm_)
+            v_ = x_a[0, ..., names.index(nm_)] * sd_ + mu_
+            lo_b = next(float(c["min"]) for c in cfg["ls3dvar"]["constraints"]
+                        if resolve_name(names, c["var"]) == nm_)
+            print(f"  {nm_} after the constrained solve: {100 * np.mean(v_ < lo_b):.2f}% of cells below {lo_b:g}, "
+                  f"{100 * np.mean(v_ < lo_b - 5):.2f}% below {lo_b - 5:g}, min {float(v_.min()):.1f}")
         for nm_, ch_, lo_, fl_ in floors:
             # the superob operator barely penalizes values below the floor (leak), so the increment that
             # removes an echo can leave negative dBZ around it; HRRR and MRMS have none, and cycling grows them

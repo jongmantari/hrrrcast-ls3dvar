@@ -8,7 +8,8 @@ L-BFGS-B LS-3DVar solver for any number of observation groups.
     x(c) = runtime.forecast_only(c, state)      (analysis-time state, anchored decode)
 
 groups: dict  name -> {"y", "s", "iy", "ix", "op", "n"}   (as built by the driver;
-groups with n == 0 are skipped)
+groups with n == 0 are skipped; a group with "bound": True is a constraint penalty, counted in J and
+its gradient but not in the innovation statistics)
 
 Same behaviour as solver_t2m_d2m_ps (first guess separate from background,
 best-J tracking, early stop, Jo gradient checked on its own), but the history
@@ -41,7 +42,8 @@ class LS3DVARMultiSolver:
             d = g["op"](x, g["iy"], g["ix"]) - g["y"]
             r = d / g["s"]
             Jk[name] = 0.5 * tf.reduce_sum(tf.square(r))
-            innov.append(r)
+            if not g.get("bound"):                     # bound penalties are not innovations
+                innov.append(r)
         return Jb, Jk, tf.concat(innov, 0)
 
     def solve(self, latent_background, state, groups, sigma_b, max_iters,

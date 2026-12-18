@@ -111,6 +111,13 @@ computes the rms of $`H(\mathbf x) - \mathbf y`$ per group; it is called for $`\
    neither HRRR nor MRMS has and which cycling makes worse (fl_big1100km: down to -95 dBZ by the fourth
    cycle). After the solve, channels with a floor are raised to it (`ls3dvar.pseudo_obs.clip_floor`,
    default true); the log prints the share of cells raised.
+   The bound can also be part of the minimization: `ls3dvar.constraints: [{var: REFC, min: 0.0, sigma: 1.0}]`
+   (`REFC_BOUND=1` in the runner) adds a penalty
+   $`J_c = \tfrac12\sum_{cells}\big(\max(0,\ \mathrm{min} - x)/\sigma\big)^2`$ to $`J`$
+   (`obs.operators.make_bound_operator`, `Jbound_REFC` in the log). It is zero where the bound holds, so
+   the solver trades the fit to the observations against the violation instead of creating negative values
+   and losing them to the clip afterwards. The log prints the share of cells still below the bound after
+   the solve; with `clip_floor` on, those are then clipped.
 5. **Inserts** (`--insert`): channels to overwrite with the source after the solve (none in the
    container config).
 6. **Latent sea weight**: with `pca` and `latent_sea_weight < 1`, `latent_weight_field(LAND_raw, ...)`.

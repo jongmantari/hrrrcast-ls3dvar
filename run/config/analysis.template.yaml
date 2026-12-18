@@ -45,6 +45,8 @@ ls3dvar:
   latent_mask_vars: [T2M, D2M, U10, V10]   # channels it applies to ([all] for every channel)
   outer_loops: 1
   max_iterations: 40
+  # bound constraints as penalty terms in J: 1/2 sum (max(0, min - x) / sigma)^2 over all cells
+  constraints: ${CONSTRAINTS}
   blocks:
   - {var: T2M,  sigma: 0.4,  L: 10, mask: land}
   - {var: D2M,  sigma: 1.2,  L: 10, mask: land}
@@ -86,7 +88,7 @@ ls3dvar:
   pseudo_obs:
     enabled: true
     box: 2
-    clip_floor: true   # raise analysis values below a channel's floor to it (no negative REFC)
+    clip_floor: ${CLIP_FLOOR}   # after the solve, raise values below a channel's floor to it (no negative REFC)
     channels:
     - {var: REFC, error: 3.0, floor: 0.0}
   insert: {channels: [], weight: 1.0}

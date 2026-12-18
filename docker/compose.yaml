@@ -25,6 +25,8 @@ services:
       NMODES: ${NMODES:-}
       CORR_LENGTH: ${CORR_LENGTH:-}
       BLOCKS: ${BLOCKS:-}
+      REFC_BOUND: ${REFC_BOUND:-}
+      CLIP_FLOOR: ${CLIP_FLOOR:-}
       EOF_FILE: ${EOF_FILE:-}
       EOF_SAVE: ${EOF_SAVE:-}
       LATENT_SEA_WEIGHT: ${LATENT_SEA_WEIGHT:-}

@@ -130,6 +130,9 @@ echo "bmatrix   $n of 7 tests ok"
 docker run --rm --entrypoint /usr/local/bin/_entrypoint.sh "$IMG" python -m ls3dvar.tests.test_decoder_recompute > "$tlog" 2>&1 || true
 grep -q '^ok' "$tlog" || { grep -v '^[WI]0000' "$tlog" | tail -15 >&2; die "test_decoder_recompute failed in the image (output above)"; }
 echo "decoder   recompute test ok"
+docker run --rm --entrypoint /usr/local/bin/_entrypoint.sh "$IMG" python -m ls3dvar.tests.test_bound > "$tlog" 2>&1 || true
+grep -q '^ok' "$tlog" || { grep -v '^[WI]0000' "$tlog" | tail -15 >&2; die "test_bound failed in the image (output above)"; }
+echo "bound     constraint test ok"
 rm -f "$tlog"
 if ((GPUCHECK)); then
   CHK=$(mktemp -d)                              # an empty data folder, as a new user has

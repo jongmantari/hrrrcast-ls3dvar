@@ -20,7 +20,7 @@ programs, then the analysis, the observations and the HRRRCast model.
 
 ```mermaid
 flowchart TB
-  tests["tests/ (4 modules)"]
+  tests["tests/ (5 modules)"]
   tools["tools/ (5 modules)"]
   cli["cli/ (7 modules)"]
   workflow["workflow/ (2 modules)"]
@@ -28,7 +28,8 @@ flowchart TB
   obs["obs/ (10 modules)"]
   hrrrcast["hrrrcast/ (9 modules)"]
   paths["paths.py"]
-  tests -->|1| analysis
+  tests -->|2| analysis
+  tests -->|1| obs
   tests -->|7| hrrrcast
   tests -->|1| paths
   tools -->|1| hrrrcast
@@ -59,15 +60,19 @@ flowchart TB
 flowchart LR
   subgraph tests_pkg["tests/"]
     ls3dvar_tests_test_bmatrix["test_bmatrix"]
+    ls3dvar_tests_test_bound["test_bound"]
     ls3dvar_tests_test_decode_parity["test_decode_parity"]
     ls3dvar_tests_test_decoder_recompute["test_decoder_recompute"]
     ls3dvar_tests_test_encode_decode_roundtrip["test_encode_decode_roundtrip"]
   end
   ext_analysis[["analysis/"]]
+  ext_obs[["obs/"]]
   ext_hrrrcast[["hrrrcast/"]]
   ext_paths[["paths.py"]]
   ls3dvar_tests_test_encode_decode_roundtrip --> ls3dvar_tests_test_decode_parity
   ls3dvar_tests_test_bmatrix -.-> ext_analysis
+  ls3dvar_tests_test_bound -.-> ext_analysis
+  ls3dvar_tests_test_bound -.-> ext_obs
   ls3dvar_tests_test_decode_parity -.-> ext_hrrrcast
   ls3dvar_tests_test_decode_parity -.-> ext_paths
   ls3dvar_tests_test_decoder_recompute -.-> ext_hrrrcast
@@ -77,6 +82,7 @@ flowchart LR
 | Module | What it does | Docs |
 |---|---|---|
 | `test_bmatrix` | Unit tests for ls3dvar/analysis/bmatrix.py (no model weights, CPU is fine). | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_bmatrix) |
+| `test_bound` | Unit test for the bound constraint (obs/operators.make_bound_operator in the L-BFGS solver), no model weights: an observation pulls x below 0; with the penalty the ana... | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_bound) |
 | `test_decode_parity` | Encode -> process -> decode parity test (NO forecast tail). | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_decode_parity) |
 | `test_decoder_recompute` | Unit test for gradient checkpointing in hrrrcast/decoder.py (no model weights, CPU is fine): with recompute on, the decoder output and its gradient to the latent are t... | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_decoder_recompute) |
 | `test_encode_decode_roundtrip` | Encode -> decode round trip, set up so HRRRCast acts as a denoiser of the input state instead of a forecaster. | [guide](tools_tests.md#tests) · [API](api_reference.md#ls3dvarteststest_encode_decode_roundtrip) |
@@ -262,6 +268,7 @@ arrows go to other packages. The full list, module by module:
 | Module | Imports (package modules) |
 |---|---|
 | `tests.test_bmatrix` | `analysis.bmatrix` |
+| `tests.test_bound` | `analysis.solver`, `obs.operators` |
 | `tests.test_decode_parity` | `hrrrcast.decoder_numpy`, `hrrrcast.encoder`, `hrrrcast.processor`, `paths` |
 | `tests.test_decoder_recompute` | `hrrrcast.decoder` |
 | `tests.test_encode_decode_roundtrip` | `hrrrcast.decoder_numpy`, `hrrrcast.encoder`, `hrrrcast.tail`, `tests.test_decode_parity` |
@@ -556,6 +563,7 @@ cli.run_analysis:main
 |   `-- obs.holdout:station_fold
 |-- obs.holdout:parse_spec
 |-- obs.operators:lapse_settings
+|-- obs.operators:make_bound_operator
 |-- obs.operators:make_lapse_operator
 |-- obs.operators:make_superob_operator
 |   `-- obs.operators:gather_points
