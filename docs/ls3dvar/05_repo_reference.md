@@ -132,7 +132,7 @@ the cycle's files. Read by `ls3dvar.cli.run_analysis` (section by section in
 | `observations.pressure_height_correction` | `true` | hydrostatic correction of model pressure to the station height |
 | `observations.temperature_height_correction` | off (6.5 / 1.8 K/km) | lapse-rate correction of T2M / D2M |
 | `observations.time_window` | on, 30 min, `nearest`, untimed dropped | which reports enter |
-| `ls3dvar.control_vector` | `${CONTROL_VECTOR}` | `blocks` or `pca` |
+| `ls3dvar.control_vector` | `${CONTROL_VECTOR}` | `blocks` (surface 3DVar, no latent) or `pca` (hybrid latent + blocks) |
 | `ls3dvar.nmodes`, `corr_length`, `sigma_b` | `${NMODES}`, `${CORR_LENGTH}`, `${SIGMA_B}` | hybrid latent B |
 | `ls3dvar.eof_file`, `eof_save` | `${EOF_FILE}`, `${EOF_SAVE}` | fixed EOF basis |
 | `ls3dvar.latent_sea_weight`, `latent_taper`, `latent_mask_vars` | `${LATENT_SEA_WEIGHT}`, `${LATENT_TAPER}`, `[T2M, D2M, U10, V10]` | damp latent increments over open water |

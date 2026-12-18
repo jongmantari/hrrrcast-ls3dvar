@@ -14,6 +14,19 @@ meet in three places only:
 wxldas also uses two things from HRRRCast-live itself: `src/resnet.py` (the model's custom Keras layers)
 and the weights (`/models`, linked to `net-diffusion/`).
 
+## What the analysis options are
+
+The package is named for latent-space 3DVar, but only two of its three control choices work in the latent
+space. All three cycle with the HRRRCast forecast model; they differ in what the minimization changes.
+
+| `CONTROL` (`BLOCKS`) | What the solver changes | In plain terms |
+|---|---|---|
+| `blocks` (default) | six surface fields of the model state (T2M, D2M, PRES, U10, V10, REFC), each a smooth Gaussian-correlated increment; the latent state stays at the background | a univariate surface 3DVar in model state space; nothing links the variables or reaches other levels (TMP850 does not change) |
+| `pca` | the same six blocks plus a latent increment (65 channel EOFs on the 1/8-resolution grid) that the decoder turns into an increment of every channel | a hybrid: latent-space 3DVar plus the surface blocks |
+| `pca` with `BLOCKS=none` | the latent increment only | latent-space 3DVar alone |
+
+The November 2026 results (the 24 Nov slides, page 06) used `blocks`.
+
 ## Who calls whom
 
 Solid arrows run a program; dotted arrows pass settings.

@@ -118,6 +118,12 @@ computes the rms of $`H(\mathbf x) - \mathbf y`$ per group; it is called for $`\
    the solver trades the fit to the observations against the violation instead of creating negative values
    and losing them to the clip afterwards. The log prints the share of cells still below the bound after
    the solve; with `clip_floor` on, those are then clipped.
+   Tested on fl_big1100km (blocks, 4 cycles, `sigma: 1`): the clip alone is better and stays the default.
+   With the penalty the solver reached the iteration limit in every cycle (J 3,500 to 11,000 against about
+   1,000), every station fit was worse, and spurious echoes built up over the cycles: removing an echo
+   needs a smooth negative increment, and the clear air around it, already at 0, is pushed below the bound,
+   so the penalty blocks the removal. With additive Gaussian increments the clip (projecting the solution
+   onto the bound) is the right tool; a bound inside the minimization would need a change of variable.
 5. **Inserts** (`--insert`): channels to overwrite with the source after the solve (none in the
    container config).
 6. **Latent sea weight**: with `pca` and `latent_sea_weight < 1`, `latent_weight_field(LAND_raw, ...)`.

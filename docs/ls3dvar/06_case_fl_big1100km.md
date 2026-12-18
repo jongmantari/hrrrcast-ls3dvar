@@ -2,7 +2,9 @@
 
 This is the case of the slides *LS-3DVar with HRRRCast: Florida case, 24 Nov 2026*: four hourly
 cycles, 12 to 15 UTC, on a 387 × 367 HRRR subdomain (about 1,160 × 1,100 km), surface blocks only,
-one station in five held out for scoring. This page reruns it from an empty data folder and says what
+one station in five held out for scoring. The slides' numbers come from `CONTROL=blocks`: a surface
+3DVar in model state space, cycled with HRRRCast, with no latent part (page 01, What the analysis
+options are); section 6 adds the latent part. This page reruns it from an empty data folder and says what
 to check at each step.
 
 The slides called the domain `fl_big`. Its domain file was lost with the old data folder; the one
@@ -180,6 +182,43 @@ EOFs, L = 1 latent cell, about 24 km, σ_b = 5) to the same six blocks. Measured
 The latent part improves T2M in every cycle, and the gain carries into the forecasts; the other
 variables are the same as with blocks only. TMP850, which only the latent part can change, moves by less
 than 0.1%. With these settings the blocks fit most of the surface observations, and the latent increment
-stays small (it grows as the cycles go on). Larger σ_b or L, or the latent part without blocks, would
-show what the decoder's coupling between variables and levels adds.
+stays small (it grows as the cycles go on).
+
+Three more runs, same case, held-out stations, mean over the 4 cycles (17 Dec 2026, before the REFC
+clip of section 7):
+
+| | Blocks | Hybrid σ_b 5, L 1 | σ_b 10 | L 2 | Latent only (`BLOCKS=none`) |
+|---|---|---|---|---|---|
+| T2M analysis / 3-h forecast (K) | 1.278 / 2.231 | 1.231 / 2.191 | 1.158 / 2.121 | 1.129 / 2.127 | 1.667 / 2.437 |
+| D2M analysis (K) | 1.093 | 1.095 | 1.082 | 1.075 | 1.635 |
+| PS analysis (Pa) | 57.9 | 57.5 | 57.9 | 57.7 | 75.7 |
+| TMP850 vs HRRR analysis, analysis / 3 h | 0.00 / −1.00% | +0.05 / −0.88% | +0.16 / −0.74% | +0.19 / −0.74% | −43 / −34% |
+
+σ_b 10 and L 2 lower the T2M analysis error by 9 to 12% against blocks, and about 5% at 3 h; the other
+variables stay within about 1%, and TMP850 still barely moves. Latent only failed: REFC pseudo-obs were
+98% of the starting cost, so the latent state was bent to fit radar and the station fit got worse, with
+large changes far from data (over the sea, T2M off by up to 3.6 K and TMP850 by 8 K at 13 UTC). A fair
+latent-only test needs the REFC pseudo-obs off or down-weighted.
+
+## 7. Reflectivity: no negative REFC
+
+`refc_compare` (`python -m ls3dvar.tools.refc_compare --data ~/fresh_fl --domain fl_big1100km --exp
+<experiment> --models <models>`) showed that the analysis left negative reflectivity (down to −95 dBZ by
+15 UTC), which MRMS and the HRRR analysis never have (their minimum is 0 dBZ) and which the cycled
+backgrounds carried and grew. At 15 UTC this made the REFC score against the HRRR analysis 9% worse.
+The analysis now raises REFC below 0 dBZ to 0 after the solve (`CLIP_FLOOR=true`, the default). REFC rms
+of the analysis, all cells, blocks, against MRMS / against the HRRR analysis (dBZ):
+
+| Hour | Before | Clip (default) | Penalty in J (`REFC_BOUND=1`) |
+|---|---|---|---|
+| 12 UTC | 1.63 / 3.31 | 0.97 / 2.88 | 1.60 / 3.01 |
+| 13 UTC | 1.99 / 3.22 | 0.94 / 2.55 | 1.94 / 2.96 |
+| 14 UTC | 2.69 / 3.40 | 0.91 / 2.09 | 2.52 / 3.01 |
+| 15 UTC | 3.68 / 3.88 | 0.87 / 1.39 | 3.09 / 3.24 |
+
+With the clip, REFC against the HRRR analysis improves by 17 to 30% in every cycle (15 UTC: +30%, was
+−9%), the held-out station fits stay within about 2% of the run before (pressure at analysis time 7% better),
+and the TMP850 loss at 3 h shrinks from
+−1.0% to −0.4%. The penalty version reached the iteration limit in every cycle, fit the stations worse,
+and let spurious echoes build up (run_analysis.md, step 4); keep `REFC_BOUND=off`.
 

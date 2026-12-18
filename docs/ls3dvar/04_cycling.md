@@ -222,9 +222,9 @@ The environment variables that change a run (pass them before `./run.sh`):
 | `VERIFY` | `true` | `false`: no forecasts, no verification, inputs only to `END` |
 | `SKIP_PREP` | unset | `1`: don't stage inputs, use what's in the data folder |
 | `ASOS_SKIP_SYNC` | unset | `1`: don't refresh the IEM mirror |
-| `CONTROL` | `blocks` | `blocks` or `pca` (hybrid) |
+| `CONTROL` | `blocks` | `blocks` (surface 3DVar in model state space, no latent) or `pca` (hybrid: latent-space 3DVar plus the blocks); page 01 |
 | `BLOCKS` | `default` | `default`: the six surface blocks of `run/config/analysis.template.yaml`; `none` (with `CONTROL=pca`): the latent part alone |
-| `REFC_BOUND` | `off` | REFC >= 0 dBZ inside the minimization: a penalty $`\tfrac12\sum(\max(0,-x)/\sigma)^2`$ with this $`\sigma`$ in dBZ (e.g. `1`) |
+| `REFC_BOUND` | `off` | REFC >= 0 dBZ inside the minimization, as a penalty with this $`\sigma`$ in dBZ. Tested on fl_big1100km with `1`: worse (page 06, section 7); keep `off` |
 | `CLIP_FLOOR` | `true` | after the solve, raise REFC below 0 dBZ to 0 |
 | `SIGMA_B` | `5.0` | hybrid latent scale |
 | `NMODES` | `65` | hybrid: channel EOFs kept, of 256 |

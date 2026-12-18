@@ -109,10 +109,10 @@ one in five stations held out for scoring, forecasts to 3 h.
 cd ~/wxdas
 DATA_DIR=./ls3dvar-fl ./run.sh cases                                  # list the presets
 
-# blocks (surface state blocks only)
+# blocks: a surface 3DVar in model state space (no latent; page 01, What the analysis options are)
 ASOS_SKIP_SYNC=1 SKIP_PREP=1 DATA_DIR=./ls3dvar-fl ./run.sh case fl_panhandle_20261124
 
-# hybrid (latent PCA B + the same blocks)
+# hybrid: latent-space 3DVar (PCA B) plus the same surface blocks
 ASOS_SKIP_SYNC=1 SKIP_PREP=1 CONTROL=pca DATA_DIR=./ls3dvar-fl ./run.sh case fl_panhandle_20261124
 ```
 

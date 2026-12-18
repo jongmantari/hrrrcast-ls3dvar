@@ -35,7 +35,7 @@ Steps can run alone: `stage | mrms | asos | obsdb START [END]`; `SKIP_PREP=1 ...
 Analysis control vector (env, rendered into `run/config/analysis.template.yaml`):
 | variable | default | meaning |
 |---|---|---|
-| `CONTROL` | `blocks` | `blocks`: surface state blocks only (the Nov 2026 results). `pca` (alias `hybrid`): structured latent B plus the same blocks, one cost function |
+| `CONTROL` | `blocks` | `blocks`: surface state blocks only, a surface 3DVar in model state space with no latent part (the Nov 2026 results). `pca` (alias `hybrid`): structured latent B plus the same blocks, one cost function |
 | `BLOCKS` | `default` | `none` with `CONTROL=pca`: the latent part alone, no surface blocks |
 | `REFC_BOUND` | `off` | REFC >= 0 dBZ as a penalty in the cost function, sigma in dBZ (e.g. `1`) |
 | `CLIP_FLOOR` | `true` | raise analysis REFC below 0 dBZ to 0 after the solve |
