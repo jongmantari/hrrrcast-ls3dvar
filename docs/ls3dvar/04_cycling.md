@@ -171,7 +171,7 @@ experiments/<domain>/<exp>/
   obs_diag_all.csv              every observation of every cycle: O-B, O-A, QC code and reason, status
                                 (assimilated, held_out, rejected_*); written at the end and by `results`
   obs_diag_summary.csv          n and mean / rms of O-B and O-A per cycle, variable and status
-  bias_state.json               with BIAS_CORR=on: the T2M bias added to the background, per cycle
+  bias_state.json               with BIAS_CORR=on: the bias added to the background, per cycle and variable
   20261124T12Z/
     background.npz              x_b (HRRRCast input format, valid at H)
     background.log
@@ -243,7 +243,8 @@ The environment variables that change a run (pass them before `./run.sh`):
 | `OBS_ERRORS` | template | observation errors, e.g. `"t2m=1.1,d2m=0.8,ps=42,u10=1.0,v10=1.0"` (K, K, Pa, m/s); template 1.5, 1.5, 50, 2, 2. The QC tests use their own fixed scale (`obs_qc.sigma`, same defaults), so this changes the weights, not which stations are rejected |
 | `BLOCK_SIGMAS` | template | block sigmas, e.g. `"T2M=0.6,D2M=0.7,PRES=35,U10=0.8,V10=0.8"`; template 0.4, 1.2, 40, 1.5, 1.5, REFC 15 |
 | `REFC_ERR` | `3` | REFC pseudo-obs error, dBZ (larger: less weight on radar) |
-| `BIAS_CORR` | `off` | `on`: before each solve, add the smoothed mean T2M O-B of the assimilated stations to the background over land (run_analysis.md, step 3) |
+| `BIAS_CORR` | `off` | `on`: before each solve, add the smoothed mean O-B of the assimilated stations to the background over land (run_analysis.md, step 3) |
+| `BIAS_VARS` | `t2m` | which variables `BIAS_CORR` corrects: `t2m` or `t2m,d2m` |
 | `BIAS_MEMORY` | `0.5` | weight of the previous cycle's bias estimate (0: this cycle only) |
 | `SIGMA_B` | `5.0` | hybrid latent scale |
 | `NMODES` | `65` | hybrid: channel EOFs kept, of 256 |

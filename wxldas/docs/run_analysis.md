@@ -99,7 +99,7 @@ computes the rms of $`H(\mathbf x) - \mathbf y`$ per group; it is called for $`\
 `BIAS_CORR=on` in `run/ls3dvar.sh`). 3DVar assumes the background has no mean error. A cycled HRRRCast
 background drifts: on fl_big1100km (24 Nov 2026) its mean T2M departure $`H(\mathbf x_b)-\mathbf y`$ was
 −0.13, −0.50, −1.15 and −1.03 K in the four cycles; each analysis removed most of it and the next 1-hour
-forecast brought it back. Before the minimization, for each configured group (default `t2m` to `T2M`):
+forecast brought it back. Before the minimization, for each configured group (`variables`; default `t2m` to `T2M`; `BIAS_VARS=t2m,d2m` adds `d2m` to `D2M`):
 
 1. $`b_{now}`$ = mean of $`\mathbf y - H(\mathbf x_b)`$ over the **assimilated** observations of this
    cycle (after QC; the held-out stations stay independent);
@@ -115,6 +115,10 @@ blocks, the scores and `obs_diag` (`hofx0`). The log shows one line per group, e
 The correction also reaches land far from any station, where the increments of the blocks
 ($`L`$ = 10 cells, about 30 km) do not. It does not change the model's drift in the forecasts that start
 from the analysis.
+
+The `BIAS` lines go to the cycle's `analysis.log` only; `run.log` shows the scores, where
+`mean(H x - y): background` is then the corrected background. On fl_big1100km, T2M alone improved
+held-out T2M by 2 to 6% at 0 to 3 h and made D2M 3 to 4% worse at 1 to 3 h (page 06, section 9).
 
 ## 4. B, truth, pseudo-observations (lines 734 to 950)
 
